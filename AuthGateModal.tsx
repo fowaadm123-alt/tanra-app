@@ -86,6 +86,34 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
     setErrorMsg(null);
     const cleanEmail = email.trim().toLowerCase();
     const cleanUsername = username.trim().replace(/^@+/, "").toLowerCase();
+    if (mode === "reset") {
+      if (!cleanEmail) {
+        setErrorMsg("يرجى إدخال البريد الإلكتروني لاستعادة كلمة السر");
+        return;
+      }
+      setLoading(true);
+      try {
+        const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+          redirectTo: typeof window !== "undefined" ? window.location.origin : undefined,
+        });
+        if (error) {
+          setErrorMsg(error.message || "تعذر إرسال رابط الاستعادة");
+          return;
+        }
+        setResetSent(true);
+        setErrorMsg("");
+        return;
+      } catch {
+        setErrorMsg("حدث خطأ أثناء إرسال رابط الاستعادة");
+        return;
+      } finally {
+        setLoading(false);
+      }
+    }
+    if (mode === "signup" && confirmPassword && confirmPassword !== password) {
+      setErrorMsg("كلمة السر وتأكيد كلمة السر غير متطابقين");
+      return;
+    }
     if (!cleanEmail || !password) {
       setErrorMsg("يرجى إدخال البريد الإلكتروني وكلمة المرور.");
       return;
@@ -103,15 +131,21 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
         setErrorMsg(error.message || "تعذر إنشاء الحساب.");
         return;
       }
-      if (data.user && cleanUsername) {
-        await supabase
-          .from("profiles")
-          .upsert(
-            { id: data.user.id, email: cleanEmail, username: cleanUsername },
+      if (data.user) {
+          await supabase.from("profiles").upsert(
+            {
+              id: data.user.id,
+              email: cleanEmail,
+              username: cleanUsername || cleanEmail.split("@")[0],
+            },
             { onConflict: "id" }
-          )
-          .select();
-      }
+          );
+        }
+        if (!data.session) {
+          setErrorMsg("تم إنشاء الحساب! يرجى تأكيد بريدك الإلكتروني من الرابط المرسل ثم تسجيل الدخول.");
+          setMode("login");
+          return;
+        }
       onSuccess?.({
         email: cleanEmail,
         username: cleanUsername || cleanEmail.split("@")[0],
