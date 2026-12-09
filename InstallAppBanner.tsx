@@ -43,10 +43,20 @@ e.preventDefault();
     };
 
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    const onPromptReady = (ev: any) => {
+      const evt = ev?.detail || (window as any).__deferredInstallPrompt;
+      if (evt) {
+        (window as any).__deferredInstallPrompt = evt;
+        setDeferredPrompt(evt);
+        setStatusMsg("");
+      }
+    };
+    window.addEventListener("pwa-prompt-ready", onPromptReady);
     window.addEventListener("appinstalled", onAppInstalled);
 
     return () => {
       window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("pwa-prompt-ready", onPromptReady);
       window.removeEventListener("appinstalled", onAppInstalled);
     };
   }, []);

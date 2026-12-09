@@ -2,6 +2,19 @@ const fs = require("fs");
 const indexPath = "dist/index.html";
 if (fs.existsSync(indexPath)) {
   let html = fs.readFileSync(indexPath, "utf8");
+  if (!html.includes("__deferredInstallPrompt")) {
+    html = html.replace(
+      "</head>",
+      `  <script>
+    window.addEventListener("beforeinstallprompt", function (e) {
+      e.preventDefault();
+      window.__deferredInstallPrompt = e;
+      window.dispatchEvent(new CustomEvent("pwa-prompt-ready", { detail: e }));
+    });
+  </script>
+</head>`
+    );
+  }
   if (!html.includes('rel="manifest"')) {
     html = html.replace(
       "</head>",
