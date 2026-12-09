@@ -7,9 +7,16 @@ export function InstallAppBanner() {
   );
   const [installed, setInstalled] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
+  const [isIos, setIsIos] = useState(false);
 
   useEffect(() => {
     if (Platform.OS !== "web" || typeof window === "undefined") return;
+
+    const ua = window.navigator?.userAgent || "";
+    const iosDevice =
+      /iPad|iPhone|iPod/.test(ua) ||
+      (window.navigator?.platform === "MacIntel" && (window.navigator as any)?.maxTouchPoints > 1);
+    setIsIos(iosDevice);
 
     const isStandalone =
       window.matchMedia?.("(display-mode: standalone)").matches ||
@@ -60,6 +67,11 @@ export function InstallAppBanner() {
   if (Platform.OS !== "web" || installed) return null;
 
   const handleInstallClick = async () => {
+    if (isIos) {
+      setStatusMsg("على آيفون: اضغط زر المشاركة (مربع بسهم للأعلى) ثم اختر «إضافة إلى الشاشة الرئيسية».");
+      return;
+    }
+
     const promptEvent =
       deferredPrompt ||
       (typeof window !== "undefined" ? (window as any).__deferredInstallPrompt : null);

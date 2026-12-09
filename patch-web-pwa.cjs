@@ -21,6 +21,12 @@ if (fs.existsSync(indexPath)) {
       '  <link rel="manifest" href="/manifest.json" />\n</head>'
     );
   }
+  if (!html.includes("apple-mobile-web-app-capable")) {
+    html = html.replace(
+      "</head>",
+      '  <meta name="apple-mobile-web-app-capable" content="yes" />\n  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />\n  <meta name="apple-mobile-web-app-title" content="TANRA" />\n  <link rel="apple-touch-icon" href="/icon-192.png" />\n</head>'
+    );
+  }
   if (!html.includes("/sw.js")) {
     html = html.replace(
       "</body>",
