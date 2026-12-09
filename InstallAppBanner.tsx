@@ -1,153 +1,151 @@
 import React, { useEffect, useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, Platform } from "react-native";
 
-export function InstallAppBanner() {
-  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
-  const [isInstalled, setIsInstalled] = useState(false);
-  const [isIos, setIsIos] = useState(false);
-  const [showIosGuide, setShowIosGuide] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+}
+
+interface InstallAppBannerProps {
+  visible?: boolean;
+  onDismiss?: () => void;
+}
+
+export function InstallAppBanner({ visible = true, onDismiss }: InstallAppBannerProps) {
+  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string>("");
+  const [installed, setInstalled] = useState<boolean>(false);
 
   useEffect(() => {
     if (Platform.OS !== "web" || typeof window === "undefined") return;
 
-    const head = document.head;
-    if (!document.querySelector('link[rel="manifest"]')) {
-      const link = document.createElement("link");
-      link.rel = "manifest";
-      link.href = "/manifest.json";
-      head.appendChild(link);
-    }
-    if (!document.querySelector('link[rel="apple-touch-icon"]')) {
-      const appleIcon = document.createElement("link");
-      appleIcon.rel = "apple-touch-icon";
-      appleIcon.href = "/icon-192.png";
-      head.appendChild(appleIcon);
-    }
-
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
-    }
-
     const standalone =
       window.matchMedia?.("(display-mode: standalone)")?.matches ||
-      (window.navigator as any)?.standalone === true;
+      Boolean((window.navigator as unknown as { standalone?: boolean }).standalone);
     if (standalone) {
-      setIsInstalled(true);
+      setInstalled(true);
       return;
     }
 
-    const ua = window.navigator.userAgent.toLowerCase();
-    setIsIos(/iphone|ipad|ipod/.test(ua));
-
-    const handleBeforeInstall = (e: any) => {
+    const onBeforeInstall = (e: Event) => {
       e.preventDefault();
-      setDeferredPrompt(e);
+      setDeferredPrompt(e as BeforeInstallPromptEvent);
+      setStatusMsg("");
     };
 
-    const handleAppInstalled = () => {
-      setIsInstalled(true);
+    const onAppInstalled = () => {
+      setInstalled(true);
       setDeferredPrompt(null);
+      setStatusMsg("تم تثبيت التطبيق بنجاح.");
     };
 
-    window.addEventListener("beforeinstallprompt", handleBeforeInstall);
-    window.addEventListener("appinstalled", handleAppInstalled);
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onAppInstalled);
 
     return () => {
-      window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
-      window.removeEventListener("appinstalled", handleAppInstalled);
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onAppInstalled);
     };
   }, []);
 
+  if (!visible || installed || Platform.OS !== "web") return null;
+
   const handleInstallClick = async () => {
+    setStatusMsg("");
     if (deferredPrompt) {
-      deferredPrompt.prompt();
-      const choice = await deferredPrompt.userChoice;
-      if (choice?.outcome === "accepted") {
-        setIsInstalled(true);
+      try {
+        await deferredPrompt.prompt();
+        const choice = await deferredPrompt.userChoice;
+        if (choice.outcome === "accepted") {
+          setInstalled(true);
+          setDeferredPrompt(null);
+        } else {
+          setStatusMsg("تم إلغاء التثبيت. يمكنك المحاولة مرة أخرى في أي وقت.");
+        }
+      } catch {
+        setStatusMsg('افتح قائمة المتصفح واختر "إضافة إلى الشاشة الرئيسية".');
       }
-      setDeferredPrompt(null);
       return;
     }
-    setShowIosGuide((prev) => !prev);
+
+    const ua = typeof navigator !== "undefined" ? navigator.userAgent.toLowerCase() : "";
+    if (/iphone|ipad|ipod/.test(ua)) {
+      setStatusMsg('على iPhone/Safari: اضغط زر المشاركة (Share) ثم اختر "إضافة إلى الشاشة الرئيسية".');
+    } else {
+      setStatusMsg('افتح قائمة المتصفح (⋮) واختر "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية".');
+    }
   };
 
-  if (Platform.OS !== "web" || isInstalled || dismissed) {
-    return null;
-  }
-
   return (
-    <View style={styles.wrap}>
+    <View style={styles.container}>
       <View style={styles.row}>
-        <TouchableOpacity style={styles.closeBtn} onPress={() => setDismissed(true)}>
-          <Text style={styles.closeText}>✕</Text>
-        </TouchableOpacity>
-
-        <View style={styles.info}>
-          <Text style={styles.title}>تثبيت التطبيق على هاتفك</Text>
-          <Text style={styles.sub}>
-            ثبّت التطبيق الآن ليعمل بملء الشاشة وبأيقونة مستقلة على جهازك
-          </Text>
+        <Text style={styles.title}>تثبيت التطبيق</Text>
+        <View style={styles.actions}>
+          <TouchableOpacity style={styles.installBtn} onPress={handleInstallClick} activeOpacity={0.8}>
+            <Text style={styles.installText}>تثبيت</Text>
+          </TouchableOpacity>
+          {onDismiss ? (
+            <TouchableOpacity style={styles.closeBtn} onPress={onDismiss} activeOpacity={0.8}>
+              <Text style={styles.closeText}>إغلاق</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
-
-        <TouchableOpacity style={styles.installBtn} onPress={handleInstallClick}>
-          <Text style={styles.installBtnText}>تثبيت</Text>
-        </TouchableOpacity>
       </View>
-
-      {showIosGuide && (
-        <View style={styles.guideBox}>
-          <Text style={styles.guideText}>
-            {isIos
-              ? "على آيفون (Safari): اضغط على زر المشاركة (المربع بسهم لأعلى ⬆️) ثم اختر «إضافة إلى الصفحة الرئيسية»."
-              : "من قائمة المتصفح (⋮) في الأعلى اختر «تثبيت التطبيق» أو «الإضافة إلى الشاشة الرئيسية»."}
-          </Text>
-        </View>
-      )}
+      {statusMsg ? <Text style={styles.hint}>{statusMsg}</Text> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: {
-    backgroundColor: "#1a1338",
-    borderBottomWidth: 1,
-    borderBottomColor: "#37296b",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    gap: 6,
+  container: {
+    backgroundColor: "#1b1636",
+    borderColor: "#3b2f73",
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    marginHorizontal: 12,
+    marginVertical: 8,
   },
   row: {
-    flexDirection: "row",
+    flexDirection: "row-reverse",
     alignItems: "center",
     justifyContent: "space-between",
+  },
+  title: {
+    color: "#ffffff",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  actions: {
+    flexDirection: "row-reverse",
+    alignItems: "center",
     gap: 8,
   },
-  closeBtn: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: "#261c4f",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  closeText: { color: "#cbd5e1", fontSize: 12, fontWeight: "800" },
-  info: { flex: 1, alignItems: "flex-end" },
-  title: { color: "#ffffff", fontSize: 13, fontWeight: "900" },
-  sub: { color: "#c4b5fd", fontSize: 11, textAlign: "right" },
   installBtn: {
-    backgroundColor: "#7c3aed",
+    backgroundColor: "#6d4aff",
     paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
   },
-  installBtnText: { color: "#ffffff", fontSize: 12, fontWeight: "900" },
-  guideBox: {
-    backgroundColor: "#120c29",
-    borderRadius: 10,
-    padding: 8,
-    borderWidth: 1,
-    borderColor: "#2f235c",
+  installText: {
+    color: "#ffffff",
+    fontSize: 13,
+    fontWeight: "700",
   },
-  guideText: { color: "#e2e8f0", fontSize: 11, lineHeight: 17, textAlign: "right" },
+  closeBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  closeText: {
+    color: "#b7aedc",
+    fontSize: 12,
+  },
+  hint: {
+    color: "#d6ceff",
+    fontSize: 12,
+    marginTop: 8,
+    textAlign: "right",
+  },
 });
+
+export default InstallAppBanner;
