@@ -1,13 +1,14 @@
 {
-  "name": "TANRA - مجتمع وتواصل",
+  "name": "TANRA",
   "short_name": "TANRA",
-  "description": "منصة تواصل اجتماعي متكاملة: منشورات، محادثات فورية، واتصال صوتي ومرئي.",
+  "description": "TANRA Social Application",
   "start_url": "/",
   "scope": "/",
+  "id": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#090714",
-  "theme_color": "#4f46e5",
+  "background_color": "#0b0914",
+  "theme_color": "#0b0914",
   "icons": [
     {
       "src": "/icon-192.png",

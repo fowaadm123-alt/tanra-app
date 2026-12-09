@@ -1,48 +1,35 @@
 import React, { useEffect, useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, Platform } from "react-native";
 
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
-}
-
-interface InstallAppBannerProps {
-  visible?: boolean;
-  onDismiss?: () => void;
-}
-
-export function InstallAppBanner({ visible = true, onDismiss }: InstallAppBannerProps) {
+export function InstallAppBanner() {
   const [deferredPrompt, setDeferredPrompt] = useState<any>(() =>
     typeof window !== "undefined" ? (window as any).__deferredInstallPrompt || null : null
   );
-  const [statusMsg, setStatusMsg] = useState<string>("");
-  const [installed, setInstalled] = useState<boolean>(false);
+  const [installed, setInstalled] = useState(false);
+  const [statusMsg, setStatusMsg] = useState("");
 
   useEffect(() => {
     if (Platform.OS !== "web" || typeof window === "undefined") return;
 
-    const standalone =
-      window.matchMedia?.("(display-mode: standalone)")?.matches ||
-      Boolean((window.navigator as unknown as { standalone?: boolean }).standalone);
-    if (standalone) {
+    const isStandalone =
+      window.matchMedia?.("(display-mode: standalone)").matches ||
+      (window.navigator as any)?.standalone === true;
+    if (isStandalone) {
       setInstalled(true);
       return;
     }
 
+    if ((window as any).__deferredInstallPrompt) {
+      setDeferredPrompt((window as any).__deferredInstallPrompt);
+    }
+
     const onBeforeInstall = (e: any) => {
       e.preventDefault?.();
-e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
+      (window as any).__deferredInstallPrompt = e;
+      setDeferredPrompt(e);
       setStatusMsg("");
     };
 
-    const onAppInstalled = () => {
-      setInstalled(true);
-      setDeferredPrompt(null);
-      setStatusMsg("تم تثبيت التطبيق بنجاح.");
-    };
-
-    window.addEventListener("beforeinstallprompt", onBeforeInstall);
     const onPromptReady = (ev: any) => {
       const evt = ev?.detail || (window as any).__deferredInstallPrompt;
       if (evt) {
@@ -51,6 +38,15 @@ e.preventDefault();
         setStatusMsg("");
       }
     };
+
+    const onAppInstalled = () => {
+      (window as any).__deferredInstallPrompt = null;
+      setDeferredPrompt(null);
+      setInstalled(true);
+      setStatusMsg("");
+    };
+
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
     window.addEventListener("pwa-prompt-ready", onPromptReady);
     window.addEventListener("appinstalled", onAppInstalled);
 
@@ -61,87 +57,83 @@ e.preventDefault();
     };
   }, []);
 
-  if (!visible || installed || Platform.OS !== "web") return null;
+  if (Platform.OS !== "web" || installed) return null;
 
   const handleInstallClick = async () => {
-    setStatusMsg("");
-    const activePrompt =
+    const promptEvent =
       deferredPrompt ||
       (typeof window !== "undefined" ? (window as any).__deferredInstallPrompt : null);
-    if (activePrompt) {
-      try {
-        await activePrompt.prompt();
-        const choice = await activePrompt.userChoice;
-        if (choice && choice.outcome === "accepted") {
-          setInstalled(true);
-        } else {
-          setStatusMsg("تم إغلاق نافذة التثبيت، يمكنك المحاولة مرة أخرى.");
-        }
-        (window as any).__deferredInstallPrompt = null;
-        setDeferredPrompt(null);
-      } catch (_) {
-        setStatusMsg("تعذر فتح نافذة التثبيت المباشرة، جرّب من قائمة المتصفح.");
-      }
+
+    if (!promptEvent || typeof promptEvent.prompt !== "function") {
+      setStatusMsg("المتصفح لم يرسل نافذة التثبيت التلقائية بعد؛ أعد تحميل الصفحة أو ثبّت من قائمة المتصفح.");
       return;
     }
 
-    const ua = typeof navigator !== "undefined" ? navigator.userAgent.toLowerCase() : "";
-    if (/iphone|ipad|ipod/.test(ua)) {
-      setStatusMsg('على iPhone/Safari: اضغط زر المشاركة (Share) ثم اختر "إضافة إلى الشاشة الرئيسية".');
-    } else {
-      setStatusMsg('افتح قائمة المتصفح (⋮) واختر "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية".');
+    try {
+      await promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
+      if (choice && choice.outcome === "accepted") {
+        setInstalled(true);
+        setStatusMsg("");
+      } else {
+        setStatusMsg("تم إغلاق نافذة التثبيت.");
+      }
+      (window as any).__deferredInstallPrompt = null;
+      setDeferredPrompt(null);
+    } catch (_) {
+      setStatusMsg("تعذر فتح نافذة التثبيت المباشرة.");
     }
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.row}>
+    <View style={styles.banner}>
+      <View style={styles.content}>
         <Text style={styles.title}>تثبيت التطبيق</Text>
-        <View style={styles.actions}>
-          <TouchableOpacity style={styles.installBtn} onPress={handleInstallClick} activeOpacity={0.8}>
-            <Text style={styles.installText}>تثبيت</Text>
-          </TouchableOpacity>
-          {onDismiss ? (
-            <TouchableOpacity style={styles.closeBtn} onPress={onDismiss} activeOpacity={0.8}>
-              <Text style={styles.closeText}>إغلاق</Text>
-            </TouchableOpacity>
-          ) : null}
-        </View>
+        {!!statusMsg && <Text style={styles.subtitle}>{statusMsg}</Text>}
       </View>
-      {statusMsg ? <Text style={styles.hint}>{statusMsg}</Text> : null}
+      <TouchableOpacity style={styles.installBtn} onPress={handleInstallClick} activeOpacity={0.8}>
+        <Text style={styles.installText}>تثبيت</Text>
+      </TouchableOpacity>
     </View>
   );
 }
 
+export default InstallAppBanner;
+
 const styles = StyleSheet.create({
-  container: {
-    backgroundColor: "#1b1636",
-    borderColor: "#3b2f73",
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
-    marginHorizontal: 12,
-    marginVertical: 8,
-  },
-  row: {
+  banner: {
     flexDirection: "row-reverse",
     alignItems: "center",
     justifyContent: "space-between",
+    backgroundColor: "#1b1436",
+    borderColor: "#3b2c6e",
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginHorizontal: 12,
+    marginVertical: 8,
+  },
+  content: {
+    flex: 1,
+    marginStart: 10,
   },
   title: {
     color: "#ffffff",
     fontSize: 14,
     fontWeight: "700",
+    textAlign: "right",
   },
-  actions: {
-    flexDirection: "row-reverse",
-    alignItems: "center",
-    gap: 8,
+  subtitle: {
+    color: "#cbd5e1",
+    fontSize: 12,
+    marginTop: 2,
+    textAlign: "right",
   },
   installBtn: {
     backgroundColor: "#6d4aff",
-    paddingHorizontal: 14,
-    paddingVertical: 7,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
     borderRadius: 8,
   },
   installText: {
@@ -149,20 +141,4 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "700",
   },
-  closeBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  closeText: {
-    color: "#b7aedc",
-    fontSize: 12,
-  },
-  hint: {
-    color: "#d6ceff",
-    fontSize: 12,
-    marginTop: 8,
-    textAlign: "right",
-  },
 });
-
-export default InstallAppBanner;
