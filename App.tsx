@@ -501,7 +501,7 @@ export default function App() {
               <Text style={styles.bellIcon}>🔔</Text>
               <View style={styles.notifBadge}><Text style={styles.notifBadgeText}>3</Text></View>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.bellBtn} onPress={() => setAuthModalOpen(true)}>
+            <TouchableOpacity style={styles.bellBtn} onPress={async () => { try { await supabase.auth.signOut({ scope: "local" }); } catch (_) {} Object.keys(localStorage).forEach((k) => { if (k.startsWith("sb-") && k.endsWith("-auth-token")) localStorage.removeItem(k); }); setAuthModalOpen(true); }}>
               <Text style={styles.bellIcon}>🔐</Text>
             </TouchableOpacity>
           </View>
