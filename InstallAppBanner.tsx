@@ -12,7 +12,9 @@ interface InstallAppBannerProps {
 }
 
 export function InstallAppBanner({ visible = true, onDismiss }: InstallAppBannerProps) {
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [deferredPrompt, setDeferredPrompt] = useState<any>(() =>
+    typeof window !== "undefined" ? (window as any).__deferredInstallPrompt || null : null
+  );
   const [statusMsg, setStatusMsg] = useState<string>("");
   const [installed, setInstalled] = useState<boolean>(false);
 
@@ -27,8 +29,9 @@ export function InstallAppBanner({ visible = true, onDismiss }: InstallAppBanner
       return;
     }
 
-    const onBeforeInstall = (e: Event) => {
-      e.preventDefault();
+    const onBeforeInstall = (e: any) => {
+      e.preventDefault?.();
+e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
       setStatusMsg("");
     };
@@ -52,18 +55,22 @@ export function InstallAppBanner({ visible = true, onDismiss }: InstallAppBanner
 
   const handleInstallClick = async () => {
     setStatusMsg("");
-    if (deferredPrompt) {
+    const activePrompt =
+      deferredPrompt ||
+      (typeof window !== "undefined" ? (window as any).__deferredInstallPrompt : null);
+    if (activePrompt) {
       try {
-        await deferredPrompt.prompt();
-        const choice = await deferredPrompt.userChoice;
-        if (choice.outcome === "accepted") {
+        await activePrompt.prompt();
+        const choice = await activePrompt.userChoice;
+        if (choice && choice.outcome === "accepted") {
           setInstalled(true);
-          setDeferredPrompt(null);
         } else {
-          setStatusMsg("تم إلغاء التثبيت. يمكنك المحاولة مرة أخرى في أي وقت.");
+          setStatusMsg("تم إغلاق نافذة التثبيت، يمكنك المحاولة مرة أخرى.");
         }
-      } catch {
-        setStatusMsg('افتح قائمة المتصفح واختر "إضافة إلى الشاشة الرئيسية".');
+        (window as any).__deferredInstallPrompt = null;
+        setDeferredPrompt(null);
+      } catch (_) {
+        setStatusMsg("تعذر فتح نافذة التثبيت المباشرة، جرّب من قائمة المتصفح.");
       }
       return;
     }
