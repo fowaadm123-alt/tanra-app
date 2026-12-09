@@ -7,122 +7,116 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
 } from "react-native";
 import { supabase } from "./supabase";
 
 interface AuthGateModalProps {
-  visible?: boolean;
-  onClose?: () => void;
-  onSuccess?: () => void;
+  visible: boolean;
+  onClose: () => void;
+  onSuccess?: (userInfo?: { email?: string; username?: string }) => void;
 }
 
-export function AuthGateModal({ visible = true, onClose, onSuccess }: AuthGateModalProps) {
+export const AuthGateModal: React.FC<AuthGateModalProps> = ({
+  visible,
+  onClose,
+  onSuccess,
+}) => {
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [identifier, setIdentifier] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState("");
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const resolveEmailFromIdentifier = async (rawInput: string): Promise<string | null> => {
+    const cleaned = rawInput.trim();
+    if (!cleaned) return null;
+    if (cleaned.includes("@")) return cleaned.toLowerCase();
+    const handle = cleaned.replace(/^@+/, "").toLowerCase();
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("email")
+      .ilike("username", handle)
+      .limit(1)
+      .maybeSingle();
+    if (error || !data?.email) return null;
+    return data.email;
+  };
 
   const handleLogin = async () => {
-    setErrorMsg("");
-    const cleanInput = identifier.trim();
-    if (!cleanInput || !password) {
-      setErrorMsg("يرجى إدخال اسم المستخدم أو البريد الإلكتروني وكلمة السر");
+    setErrorMsg(null);
+    const resolvedEmail = await resolveEmailFromIdentifier(identifier);
+    if (!resolvedEmail) {
+      setErrorMsg("لم يتم العثور على حساب بهذا البريد الإلكتروني أو اسم المستخدم.");
       return;
     }
-
+    if (!password) {
+      setErrorMsg("يرجى إدخال كلمة المرور.");
+      return;
+    }
     setLoading(true);
     try {
-      let targetEmail = cleanInput;
-
-      if (!cleanInput.includes("@")) {
-        const { data, error } = await supabase
-          .from("profiles")
-          .select("email")
-          .ilike("username", cleanInput)
-          .single();
-
-        if (error || !data?.email) {
-          setErrorMsg("تعذر العثور على بريد إلكتروني مرتبط باسم المستخدم هذا");
-          return;
-        }
-        targetEmail = data.email;
-      }
-
-      const { error: signInError } = await supabase.auth.signInWithPassword({
-        email: targetEmail,
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: resolvedEmail,
         password,
       });
-
-      if (signInError) {
-        setErrorMsg(signInError.message || "بيانات الدخول غير صحيحة");
+      if (error) {
+        setErrorMsg(error.message || "بيانات الدخول غير صحيحة.");
         return;
       }
-
-      onSuccess?.();
-      onClose?.();
+      onSuccess?.({
+        email: data.user?.email ?? resolvedEmail,
+        username: identifier.replace(/^@+/, ""),
+      });
+      onClose();
     } catch {
-      setErrorMsg("حدث خطأ أثناء تسجيل الدخول");
+      setErrorMsg("حدث خطأ أثناء تسجيل الدخول.");
     } finally {
       setLoading(false);
     }
   };
 
   const handleSignup = async () => {
-    setErrorMsg("");
-    const cleanUsername = username.trim();
-    const cleanEmail = email.trim();
-
-    if (!cleanUsername || !cleanEmail || !password) {
-      setErrorMsg("يرجى تعبئة جميع الحقول المطلوبة");
+    setErrorMsg(null);
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanUsername = username.trim().replace(/^@+/, "").toLowerCase();
+    if (!cleanEmail || !password) {
+      setErrorMsg("يرجى إدخال البريد الإلكتروني وكلمة المرور.");
       return;
     }
-
-    if (password !== confirmPassword) {
-      setErrorMsg("كلمتا السر غير متطابقتين");
-      return;
-    }
-
     setLoading(true);
     try {
       const { data, error } = await supabase.auth.signUp({
         email: cleanEmail,
         password,
         options: {
-          data: {
-            username: cleanUsername,
-            display_name: cleanUsername,
-          },
+          data: { username: cleanUsername || cleanEmail.split("@")[0] },
         },
       });
-
       if (error) {
-        setErrorMsg(error.message);
+        setErrorMsg(error.message || "تعذر إنشاء الحساب.");
         return;
       }
-
-      if (data?.user) {
-        await supabase.from("profiles").upsert(
-          {
-            id: data.user.id,
-            username: cleanUsername,
-            email: cleanEmail,
-          },
-          { onConflict: "id" }
-        );
+      if (data.user && cleanUsername) {
+        await supabase
+          .from("profiles")
+          .upsert(
+            { id: data.user.id, email: cleanEmail, username: cleanUsername },
+            { onConflict: "id" }
+          )
+          .select();
       }
-
-      setMode("login");
-      setIdentifier(cleanEmail);
-      setPassword("");
-      setConfirmPassword("");
-      setErrorMsg("تم إنشاء الحساب بنجاح، يمكنك تسجيل الدخول الآن");
+      onSuccess?.({
+        email: cleanEmail,
+        username: cleanUsername || cleanEmail.split("@")[0],
+      });
+      onClose();
     } catch {
-      setErrorMsg("حدث خطأ أثناء إنشاء الحساب");
+      setErrorMsg("حدث خطأ أثناء إنشاء الحساب.");
     } finally {
       setLoading(false);
     }
@@ -130,284 +124,222 @@ export function AuthGateModal({ visible = true, onClose, onSuccess }: AuthGateMo
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={styles.backdrop}
+      >
         <View style={styles.card}>
-          <View style={styles.topRow}>
+          <View style={styles.headerRow}>
+            <Text style={styles.title}>
+              {mode === "login" ? "تسجيل الدخول إلى TANRA" : "إنشاء حساب جديد"}
+            </Text>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
               <Text style={styles.closeText}>✕</Text>
             </TouchableOpacity>
-            <Text style={styles.brand}>TANRA</Text>
-            <View style={{ width: 28 }} />
           </View>
 
-          <View style={styles.tabs}>
+          <View style={styles.tabsRow}>
             <TouchableOpacity
               style={[styles.tab, mode === "login" && styles.activeTab]}
               onPress={() => {
                 setMode("login");
-                setErrorMsg("");
+                setErrorMsg(null);
               }}
             >
               <Text style={[styles.tabText, mode === "login" && styles.activeTabText]}>
                 دخول
               </Text>
             </TouchableOpacity>
-
             <TouchableOpacity
               style={[styles.tab, mode === "signup" && styles.activeTab]}
               onPress={() => {
                 setMode("signup");
-                setErrorMsg("");
+                setErrorMsg(null);
               }}
             >
               <Text style={[styles.tabText, mode === "signup" && styles.activeTabText]}>
-                إنشاء حساب
+                حساب جديد
               </Text>
             </TouchableOpacity>
           </View>
 
-          {errorMsg ? (
-            <View style={styles.errorBox}>
-              <Text style={styles.errorText}>{errorMsg}</Text>
-            </View>
-          ) : null}
-
           {mode === "login" ? (
-            <View style={styles.form}>
-              <Text style={styles.label}>اسم المستخدم أو البريد الإلكتروني</Text>
-              <TextInput
-                style={styles.input}
-                value={identifier}
-                onChangeText={setIdentifier}
-                placeholder="اسم المستخدم أو البريد الإلكتروني"
-                placeholderTextColor="#8c7aa8"
-                autoCapitalize="none"
-              />
-
-              <Text style={styles.label}>كلمة السر</Text>
-              <View style={styles.passwordWrap}>
-                <TextInput
-                  style={styles.passwordInput}
-                  value={password}
-                  onChangeText={setPassword}
-                  placeholder="••••••••"
-                  placeholderTextColor="#8c7aa8"
-                  secureTextEntry={!showPassword}
-                  autoCapitalize="none"
-                />
-                <TouchableOpacity
-                  onPress={() => setShowPassword((prev) => !prev)}
-                  style={styles.eyeBtn}
-                >
-                  <Text style={styles.eyeText}>{showPassword ? "🙈" : "👁️"}</Text>
-                </TouchableOpacity>
-              </View>
-
-              <TouchableOpacity
-                style={styles.submitBtn}
-                onPress={handleLogin}
-                disabled={loading}
-              >
-                {loading ? (
-                  <ActivityIndicator color="#fff" />
-                ) : (
-                  <Text style={styles.submitText}>دخول</Text>
-                )}
-              </TouchableOpacity>
-            </View>
+            <TextInput
+              style={styles.input}
+              placeholder="البريد الإلكتروني أو اسم المستخدم"
+              placeholderTextColor="#888"
+              value={identifier}
+              onChangeText={setIdentifier}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
           ) : (
-            <View style={styles.form}>
-              <Text style={styles.label}>اسم المستخدم</Text>
+            <>
               <TextInput
                 style={styles.input}
+                placeholder="اسم المستخدم (اختياري)"
+                placeholderTextColor="#888"
                 value={username}
                 onChangeText={setUsername}
-                placeholder="fouad"
-                placeholderTextColor="#8c7aa8"
                 autoCapitalize="none"
+                autoCorrect={false}
               />
-
-              <Text style={styles.label}>البريد الإلكتروني</Text>
               <TextInput
                 style={styles.input}
+                placeholder="البريد الإلكتروني"
+                placeholderTextColor="#888"
                 value={email}
                 onChangeText={setEmail}
-                placeholder="name@example.com"
-                placeholderTextColor="#8c7aa8"
                 keyboardType="email-address"
                 autoCapitalize="none"
+                autoCorrect={false}
               />
-
-              <Text style={styles.label}>كلمة السر</Text>
-              <View style={styles.passwordWrap}>
-                <TextInput
-                  style={styles.passwordInput}
-                  value={password}
-                  onChangeText={setPassword}
-                  placeholder="••••••••"
-                  placeholderTextColor="#8c7aa8"
-                  secureTextEntry={!showPassword}
-                  autoCapitalize="none"
-                />
-                <TouchableOpacity
-                  onPress={() => setShowPassword((prev) => !prev)}
-                  style={styles.eyeBtn}
-                >
-                  <Text style={styles.eyeText}>{showPassword ? "🙈" : "👁️"}</Text>
-                </TouchableOpacity>
-              </View>
-
-              <Text style={styles.label}>تأكيد كلمة السر</Text>
-              <TextInput
-                style={styles.input}
-                value={confirmPassword}
-                onChangeText={setConfirmPassword}
-                placeholder="••••••••"
-                placeholderTextColor="#8c7aa8"
-                secureTextEntry={!showPassword}
-                autoCapitalize="none"
-              />
-
-              <TouchableOpacity
-                style={styles.submitBtn}
-                onPress={handleSignup}
-                disabled={loading}
-              >
-                {loading ? (
-                  <ActivityIndicator color="#fff" />
-                ) : (
-                  <Text style={styles.submitText}>إنشاء حساب</Text>
-                )}
-              </TouchableOpacity>
-            </View>
+            </>
           )}
+
+          <View style={styles.passwordRow}>
+            <TextInput
+              style={styles.passwordInput}
+              placeholder="كلمة المرور"
+              placeholderTextColor="#888"
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry={!showPassword}
+              autoCapitalize="none"
+            />
+            <TouchableOpacity
+              onPress={() => setShowPassword((prev) => !prev)}
+              style={styles.eyeBtn}
+            >
+              <Text style={styles.eyeText}>{showPassword ? "🙈" : "👁️"}</Text>
+            </TouchableOpacity>
+          </View>
+
+          {errorMsg ? <Text style={styles.errorText}>{errorMsg}</Text> : null}
+
+          <TouchableOpacity
+            style={styles.submitBtn}
+            onPress={mode === "login" ? handleLogin : handleSignup}
+            disabled={loading}
+          >
+            {loading ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={styles.submitText}>
+                {mode === "login" ? "دخول" : "تسجيل الحساب"}
+              </Text>
+            )}
+          </TouchableOpacity>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
-}
-
-export default AuthGateModal;
+};
 
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.75)",
+    backgroundColor: "rgba(0,0,0,0.65)",
     justifyContent: "center",
-    padding: 16,
+    padding: 20,
   },
   card: {
-    backgroundColor: "#160d29",
-    borderRadius: 20,
+    backgroundColor: "#16181d",
+    borderRadius: 16,
     padding: 20,
     borderWidth: 1,
-    borderColor: "#2e1c52",
+    borderColor: "#2b2f3a",
   },
-  topRow: {
+  headerRow: {
     flexDirection: "row",
-    alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 16,
+    alignItems: "center",
+    marginBottom: 14,
+  },
+  title: {
+    color: "#ffffff",
+    fontSize: 18,
+    fontWeight: "700",
   },
   closeBtn: {
-    width: 28,
-    height: 28,
-    alignItems: "center",
-    justifyContent: "center",
+    padding: 4,
   },
   closeText: {
-    color: "#d8cce8",
+    color: "#aaa",
     fontSize: 18,
   },
-  brand: {
-    color: "#ffffff",
-    fontSize: 20,
-    fontWeight: "700",
-    letterSpacing: 1,
-  },
-  tabs: {
+  tabsRow: {
     flexDirection: "row",
-    backgroundColor: "#0e081c",
-    borderRadius: 12,
+    backgroundColor: "#222630",
+    borderRadius: 10,
     padding: 4,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   tab: {
     flex: 1,
-    paddingVertical: 10,
-    borderRadius: 10,
+    paddingVertical: 8,
     alignItems: "center",
+    borderRadius: 8,
   },
   activeTab: {
-    backgroundColor: "#7c3aed",
+    backgroundColor: "#3b82f6",
   },
   tabText: {
-    color: "#b9a8d4",
+    color: "#bbb",
     fontWeight: "600",
   },
   activeTabText: {
-    color: "#ffffff",
-  },
-  errorBox: {
-    backgroundColor: "rgba(127, 29, 29, 0.55)",
-    borderColor: "#ef4444",
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 10,
-    marginBottom: 14,
-  },
-  errorText: {
-    color: "#fecaca",
-    fontSize: 13,
-    textAlign: "right",
-  },
-  form: {
-    gap: 10,
-  },
-  label: {
-    color: "#e9e2f5",
-    fontSize: 13,
-    textAlign: "right",
-    marginTop: 4,
+    color: "#fff",
   },
   input: {
-    backgroundColor: "#22163b",
-    color: "#ffffff",
-    borderRadius: 12,
+    backgroundColor: "#20242e",
+    color: "#fff",
+    borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    textAlign: "right",
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: "#303645",
   },
-  passwordWrap: {
+  passwordRow: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#22163b",
-    borderRadius: 12,
+    backgroundColor: "#20242e",
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#303645",
+    marginBottom: 12,
   },
   passwordInput: {
     flex: 1,
-    color: "#ffffff",
+    color: "#fff",
     paddingHorizontal: 14,
     paddingVertical: 12,
-    textAlign: "right",
   },
   eyeBtn: {
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
   eyeText: {
-    fontSize: 16,
+    fontSize: 18,
+  },
+  errorText: {
+    color: "#f87171",
+    fontSize: 13,
+    marginBottom: 10,
   },
   submitBtn: {
-    backgroundColor: "#7c3aed",
-    borderRadius: 12,
-    paddingVertical: 14,
+    backgroundColor: "#2563eb",
+    borderRadius: 10,
+    paddingVertical: 13,
     alignItems: "center",
-    marginTop: 10,
+    marginTop: 4,
   },
   submitText: {
-    color: "#ffffff",
+    color: "#fff",
+    fontSize: 16,
     fontWeight: "700",
-    fontSize: 15,
   },
 });
+
+export default AuthGateModal;
