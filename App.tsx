@@ -491,6 +491,15 @@ export default function App() {
     setCallMode(mode);
   };
 
+  if (authModalOpen) {
+    return (
+      <AuthGateModal
+        visible={true}
+        onClose={() => setAuthModalOpen(false)}
+      />
+    );
+  }
+
   return (
     <SafeAreaView style={styles.screen}>
       <InstallAppBanner />
@@ -810,26 +819,7 @@ export default function App() {
         />
       )}
 
-      {authModalOpen && (
-        <AuthGateModal
-          initialName={myName}
-          initialHandle={myHandle}
-          onClose={() => setAuthModalOpen(false)}
-          onCompleteAuth={({ displayName, handle }) => {
-            const clean = sanitizeNameOnly(displayName);
-            setMyName(clean);
-            setMyHandle(handle);
-            setAuthModalOpen(false);
-            upsertRemoteProfile({
-              displayName: clean,
-              handle,
-              bio: myBio,
-              avatarUrl: myAvatarUrl,
-            });
-          }}
-          onContinueAsGuest={() => setAuthModalOpen(false)}
-        />
-      )}
+      
 
       {!openThread && (
         <View style={styles.bottomNav}>

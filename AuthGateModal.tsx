@@ -133,9 +133,7 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
             <Text style={styles.title}>
               {mode === "login" ? "تسجيل الدخول إلى TANRA" : "إنشاء حساب جديد"}
             </Text>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Text style={styles.closeText}>✕</Text>
-            </TouchableOpacity>
+            
           </View>
 
           <View style={styles.tabsRow}>
@@ -260,13 +258,6 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontSize: 18,
     fontWeight: "700",
-  },
-  closeBtn: {
-    padding: 4,
-  },
-  closeText: {
-    color: "#aaa",
-    fontSize: 18,
   },
   tabsRow: {
     flexDirection: "row",
