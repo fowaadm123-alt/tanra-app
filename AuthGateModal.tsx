@@ -23,11 +23,13 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [mode, setMode] = useState<"login" | "signup" | "reset">("login");
   const [identifier, setIdentifier] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [resetSent, setResetSent] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -124,6 +126,11 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      {resetSent && (
+        <View style={{ backgroundColor: "#132a1e", padding: 10, borderRadius: 8, marginBottom: 10 }}>
+          <Text style={{ color: "#4ade80", fontSize: 13, textAlign: "right" }}>تم إرسال رابط إعادة تعيين كلمة السر إلى بريدك الإلكتروني.</Text>
+        </View>
+      )}
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.backdrop}
@@ -131,7 +138,7 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
         <View style={styles.card}>
           <View style={styles.headerRow}>
             <Text style={styles.title}>
-              {mode === "login" ? "تسجيل الدخول إلى TANRA" : "إنشاء حساب جديد"}
+          {mode === "login" ? "تسجيل الدخول إلى TANRA" : "إنشاء حساب جديد في TANRA"}
             </Text>
             
           </View>
