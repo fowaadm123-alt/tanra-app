@@ -222,6 +222,26 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
 
           {errorMsg ? <Text style={styles.errorText}>{errorMsg}</Text> : null}
 
+          {mode === "signup" && (
+            <TextInput
+              style={styles.input}
+              placeholder="تأكيد كلمة السر"
+              placeholderTextColor="#888"
+              secureTextEntry={!showPassword}
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+            />
+          )}
+          {mode === "login" && (
+            <TouchableOpacity onPress={() => setMode("reset")}>
+              <Text style={styles.linkText}>نسيت كلمة السر؟</Text>
+            </TouchableOpacity>
+          )}
+          {mode === "reset" && (
+            <TouchableOpacity onPress={() => setMode("login")}>
+              <Text style={styles.linkText}>العودة إلى تسجيل الدخول</Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity
             style={styles.submitBtn}
             onPress={mode === "login" ? handleLogin : handleSignup}
@@ -326,6 +346,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     marginBottom: 10,
   },
+  linkText: { color: "#4da6ff", fontSize: 13, textAlign: "center", marginVertical: 8 },
   submitBtn: {
     backgroundColor: "#2563eb",
     borderRadius: 10,
