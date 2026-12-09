@@ -36,6 +36,22 @@ import { InstallAppBanner } from "./InstallAppBanner";
 
 export default function App() {
   const [authModalOpen, setAuthModalOpen] = useState(true);
+  const handleLogout = async () => {
+    try {
+      await supabase.auth.signOut({ scope: "local" });
+    } catch (_) {}
+    try {
+      if (typeof localStorage !== "undefined") {
+        Object.keys(localStorage).forEach((k) => {
+          if (k.startsWith("sb-") && k.endsWith("-auth-token")) {
+            localStorage.removeItem(k);
+          }
+        });
+      }
+    } catch (_) {}
+    if (typeof setSelectedFriendId === "function") setSelectedFriendId(null);
+if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
+  };
   const [activeTab, setActiveTab] = useState<TabKey>("home");
   const [filter, setFilter] = useState<FilterKey>("all");
   const [friendQuery, setFriendQuery] = useState("");
@@ -510,7 +526,7 @@ export default function App() {
               <Text style={styles.bellIcon}>🔔</Text>
               <View style={styles.notifBadge}><Text style={styles.notifBadgeText}>3</Text></View>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.bellBtn} onPress={async () => { try { await supabase.auth.signOut({ scope: "local" }); } catch (_) {} Object.keys(localStorage).forEach((k) => { if (k.startsWith("sb-") && k.endsWith("-auth-token")) localStorage.removeItem(k); }); setAuthModalOpen(true); }}>
+            <TouchableOpacity style={styles.bellBtn} onPress={handleLogout}>
               <Text style={styles.bellIcon}>🔐</Text>
             </TouchableOpacity>
           </View>
