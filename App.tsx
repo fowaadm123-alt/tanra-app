@@ -248,7 +248,7 @@ export default function App() {
         (supabase as any).removeChannel(channel);
       } catch {}
     };
-  }, []);
+  }, [authModalOpen]);
 
   useEffect(() => {
     if (!openThread) return;
