@@ -104,17 +104,27 @@ if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
 
       const remoteProfiles = await fetchRemoteProfiles();
       if (active && remoteProfiles && remoteProfiles.length > 0) {
-        setFriends((prev) => {
-          const byName = new Map<string, FriendProfile>();
-          for (const item of prev) byName.set(sanitizeNameOnly(item.name), item);
-          for (const rp of remoteProfiles) {
-            const clean = sanitizeNameOnly(rp.name);
-            if (!byName.has(clean)) byName.set(clean, { ...rp, name: clean });
-          }
-          return Array.from(byName.values());
-        });
-      }
-    })();
+          setFriends((prev) => {
+            const byKey = new Map<string, FriendProfile>();
+            for (const item of prev) {
+              byKey.set(String(item.id || item.name).trim(), item);
+            }
+            for (const rp of remoteProfiles) {
+              const cleanName = String(rp.name || "").trim();
+              if (!cleanName) continue;
+              const key = String(rp.id || cleanName).trim();
+              const existing = byKey.get(key);
+              byKey.set(key, {
+                ...(existing || {}),
+                ...rp,
+                id: rp.id || existing?.id || key,
+                name: cleanName,
+              });
+            }
+            return Array.from(byKey.values());
+          });
+        }
+      })();
 
     if (!isSupabaseReady() || typeof (supabase as any).channel !== "function") {
       return () => {
@@ -192,7 +202,17 @@ if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
     (async () => {
       const remoteMsgs = await fetchRemoteMessages(threadKey, myName);
       if (active && remoteMsgs && remoteMsgs.length > 0) {
-        setMessagesByThread((prev) => ({ ...prev, [threadKey]: remoteMsgs }));
+        setMessagesByThread((prev) => {
+        const current = prev[threadKey] || [];
+        const byId = new Map<string, ChatMsg>();
+        for (const m of current) {
+          byId.set(String(m.id || (m.text + "_" + m.time)), m);
+        }
+        for (const m of remoteMsgs) {
+          byId.set(String(m.id || (m.text + "_" + m.time)), m);
+        }
+        return { ...prev, [threadKey]: Array.from(byId.values()) };
+      });
       }
     })();
 
@@ -337,13 +357,15 @@ if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
 
   const filteredFriends = useMemo(() => {
     const q = friendQuery.trim().toLowerCase();
-    const list = friends
-      .map((f) => ({ ...f, name: sanitizeNameOnly(f.name) }))
-      .filter((f) => (onlyNewUsers ? !addedIds[f.id] : true));
+    const list = friends.filter((f) => (onlyNewUsers ? !addedIds[f.id] : true));
     if (!q) return list;
-    return list.filter(
-      (f) => f.name.toLowerCase().includes(q) || f.bio.toLowerCase().includes(q)
-    );
+    return list.filter((f) => {
+      const name = String(f.name || "").toLowerCase();
+      const handle = String((f as any).handle || "").toLowerCase();
+      const bio = String(f.bio || "").toLowerCase();
+      const status = String(f.statusText || "").toLowerCase();
+      return name.includes(q) || handle.includes(q) || bio.includes(q) || status.includes(q);
+    });
   }, [friends, friendQuery, onlyNewUsers, addedIds]);
 
   const visiblePosts = useMemo(
@@ -367,17 +389,16 @@ if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
       mediaLabel: "منشور جديد",
     });
     const nextItem: PostItem = saved || {
-      id: String(Date.now()),
-      author: myName,
-      timeAgo: "الآن",
-      kind: "posts",
-      body: clean,
-      mediaLabel: "منشور جديد",
-      likes: "1",
-      comments: "0",
-      reposts: "0",
-      commentsList: [],
-    };
+        id: String(Date.now()),
+        author: myName,
+        kind: "posts",
+        body: clean,
+        mediaLabel: "منشور جديد",
+        time: "الآن",
+        likes: 0,
+        comments: [],
+      };
+      setPosts((prev) => (prev.some((p) => p.id === nextItem.id) ? prev : [nextItem, ...prev]));
     setPosts((prev) => (prev.some((p) => p.id === nextItem.id) ? prev : [nextItem, ...prev]));
   };
 
