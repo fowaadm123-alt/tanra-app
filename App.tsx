@@ -633,7 +633,12 @@ const appendMessage = async (threadId: string, msg: ChatMsg, previewText: string
           setPosts([]);
           setThreads([]);
           setFriends([]);
-          setAddedIds({});
+            setAddedIds({});
+            fetchRemoteProfiles().then((list) => {
+              if (Array.isArray(list) && list.length > 0) {
+                setFriends(list as any);
+              }
+            }).catch(() => {});
           if (isSupabaseReady() && myName.trim()) {
             upsertRemoteProfile({
               displayName: myName.trim(),
