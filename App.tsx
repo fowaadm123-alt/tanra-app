@@ -140,7 +140,34 @@ if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
 
     const channel = (supabase as any)
       .channel("live-social-feed")
+      
       .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "profiles" },
+        (payload: any) => {
+          const row = payload?.new;
+          if (!row || !active) return;
+          const cleanName = String(row.name || "").trim();
+          if (!cleanName) return;
+          const incomingProfile: FriendProfile = {
+            id: String(row.id || cleanName),
+            name: sanitizeNameOnly(cleanName),
+            bio: String(row.bio || ""),
+            statusText: String(row.status_text || ""),
+            postsCount: Number(row.posts_count || 0),
+            friendsCount: Number(row.friends_count || 0),
+            friendsList: [],
+          };
+          setFriends((prev) => {
+            const byKey = new Map<string, FriendProfile>();
+            for (const f of prev) byKey.set(String(f.id || f.name).trim(), f);
+            const existing = byKey.get(incomingProfile.id) || byKey.get(incomingProfile.name);
+            byKey.set(incomingProfile.id, { ...(existing || {}), ...incomingProfile });
+            return Array.from(byKey.values());
+          });
+        }
+      )
+.on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "posts" },
         (payload: any) => {
@@ -555,7 +582,17 @@ const appendMessage = async (threadId: string, msg: ChatMsg, previewText: string
     return (
       <AuthGateModal
         visible={true}
-        onClose={() => setAuthModalOpen(false)}
+        onClose={() => {
+          setAuthModalOpen(false);
+          if (isSupabaseReady() && myName.trim()) {
+            upsertRemoteProfile({
+              displayName: myName.trim(),
+              handle: myHandle.trim() || "",
+              bio: myBio.trim() || "",
+              avatarUrl: myAvatarUrl || null,
+            }).catch(() => {});
+          }
+        }}
       />
     );
   }
