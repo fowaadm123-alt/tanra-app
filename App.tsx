@@ -911,6 +911,7 @@ const appendMessage = async (threadId: string, msg: ChatMsg, previewText: string
       {callPeer && (
         <CallOverlayView
           peer={callPeer}
+            localUser={myName}
           mode={callMode}
           ringEnabled={ringEnabled}
           onPlayTone={playTone}

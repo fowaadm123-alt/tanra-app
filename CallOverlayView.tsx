@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, Platform } from "react-native";
 import { CallMode } from "./types";
+import { supabase } from "./supabase";
 
 const ICE_SERVERS: RTCConfiguration = {
   iceServers: [
@@ -42,13 +43,14 @@ function Portal({ children }: { children: React.ReactNode }) {
 
 type Props = {
   peer: string;
+  localUser?: string;
   mode: CallMode;
   ringEnabled: boolean;
   onPlayTone: (freq: number, durationMs: number, delaySec?: number) => void;
   onEnd: () => void;
 };
 
-export function CallOverlayView({ peer, mode, ringEnabled, onPlayTone, onEnd }: Props) {
+export function CallOverlayView({ peer, localUser = "me", mode, ringEnabled, onPlayTone, onEnd }: Props) {
   const [status, setStatus] = useState("جارٍ الاتصال...");
   const [muted, setMuted] = useState(false);
   const [cameraOff, setCameraOff] = useState(mode === "audio");
@@ -57,6 +59,7 @@ export function CallOverlayView({ peer, mode, ringEnabled, onPlayTone, onEnd }: 
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
+  const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
   const ringRef = useRef<any>(null);
 
   const stopRing = () => {
@@ -117,7 +120,11 @@ export function CallOverlayView({ peer, mode, ringEnabled, onPlayTone, onEnd }: 
           stream.getTracks().forEach((track) => pc.addTrack(track, stream));
           pc.ontrack = (ev) => {
             const [remote] = ev.streams;
-            if (remote && remoteAudioRef.current) {
+            if (remote && remoteVideoRef.current && mode === "video") {
+            remoteVideoRef.current.srcObject = remote;
+            remoteVideoRef.current.play().catch(() => {});
+          }
+          if (remote && remoteAudioRef.current) {
               stopRing();
               remoteAudioRef.current.srcObject = remote;
               remoteAudioRef.current.play().catch(() => {});
@@ -151,6 +158,61 @@ export function CallOverlayView({ peer, mode, ringEnabled, onPlayTone, onEnd }: 
       cleanup();
     };
   }, [peer, mode]);
+
+  
+  useEffect(() => {
+    const pc = pcRef.current;
+    if (!pc || !(supabase as any)?.channel) return;
+    const roomId = [String(localUser || "me").trim(), String(peer || "peer").trim()]
+      .filter(Boolean)
+      .sort()
+      .join("--");
+    const sigCh = (supabase as any).channel(`rtc-call-${encodeURIComponent(roomId)}`, {
+      config: { broadcast: { self: false } },
+    });
+    const pendingCandidates: any[] = [];
+    const flushCandidates = async () => {
+      if (!pc.remoteDescription) return;
+      while (pendingCandidates.length) {
+        const cand = pendingCandidates.shift();
+        try { await pc.addIceCandidate(cand); } catch {}
+      }
+    };
+    sigCh.on("broadcast", { event: "signal" }, async ({ payload }: any) => {
+      if (!payload || payload.from === localUser) return;
+      try {
+        if (payload.type === "offer" && payload.sdp) {
+          await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+          await flushCandidates();
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          sigCh.send({ type: "broadcast", event: "signal", payload: { from: localUser, type: "answer", sdp: pc.localDescription } });
+        } else if (payload.type === "answer" && payload.sdp) {
+          await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+          await flushCandidates();
+        } else if (payload.type === "candidate" && payload.candidate) {
+          if (pc.remoteDescription) {
+            await pc.addIceCandidate(new RTCIceCandidate(payload.candidate));
+          } else {
+            pendingCandidates.push(new RTCIceCandidate(payload.candidate));
+          }
+        }
+      } catch {}
+    });
+    pc.onicecandidate = (ev) => {
+      if (ev.candidate) {
+        sigCh.send({ type: "broadcast", event: "signal", payload: { from: localUser, type: "candidate", candidate: ev.candidate } });
+      }
+    };
+    sigCh.subscribe(async (st: string) => {
+      if (st === "SUBSCRIBED" && pc.localDescription?.type === "offer") {
+        sigCh.send({ type: "broadcast", event: "signal", payload: { from: localUser, type: "offer", sdp: pc.localDescription } });
+      }
+    });
+    return () => {
+      try { (supabase as any).removeChannel(sigCh); } catch {}
+    };
+  }, [peer, localUser, mode]);
 
   const toggleMute = () => {
     setMuted((m) => {
@@ -201,7 +263,15 @@ export function CallOverlayView({ peer, mode, ringEnabled, onPlayTone, onEnd }: 
           </View>
         )}
 
-        {Platform.OS === "web" && <audio ref={remoteAudioRef} autoPlay />}
+        {Platform.OS === "web" && mode === "video" && (
+            <video
+              ref={remoteVideoRef}
+              autoPlay
+              playsInline
+              style={{ width: "100%", height: "100%", borderRadius: 20, objectFit: "cover" }}
+            />
+          )}
+          {Platform.OS === "web" && <audio ref={remoteAudioRef} autoPlay />}
 
         <View style={styles.bar}>
           <TouchableOpacity style={[styles.btn, muted && styles.active]} onPress={toggleMute}>
