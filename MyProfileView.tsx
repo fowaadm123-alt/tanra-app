@@ -197,21 +197,21 @@ export function MyProfileView({
               style={styles.statCol}
               onPress={() => setShowFriendsModal(true)}
             >
-              <Text style={styles.statNumber}>{58 + addedFriends.length}</Text>
+              <Text style={styles.statNumber}>{addedFriends.length}</Text>
               <Text style={styles.statCaption}>أصدقاء / أتابعه</Text>
             </TouchableOpacity>
 
             <View style={styles.statDivider} />
 
             <View style={styles.statCol}>
-              <Text style={styles.statNumber}>324</Text>
+              <Text style={styles.statNumber}>0</Text>
               <Text style={styles.statCaption}>متابعين</Text>
             </View>
 
             <View style={styles.statDivider} />
 
             <View style={styles.statCol}>
-              <Text style={styles.statNumber}>28</Text>
+              <Text style={styles.statNumber}>0</Text>
               <Text style={styles.statCaption}>الإعجابات</Text>
             </View>
           </View>

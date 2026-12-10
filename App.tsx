@@ -568,7 +568,7 @@ const appendMessage = async (threadId: string, msg: ChatMsg, previewText: string
           <View style={styles.leftHeaderGroup}>
             <TouchableOpacity style={styles.bellBtn} onPress={() => { playChime(); setSelectedFriendId(null); setActiveTab("chats"); }}>
               <Text style={styles.bellIcon}>🔔</Text>
-              <View style={styles.notifBadge}><Text style={styles.notifBadgeText}>3</Text></View>
+              <View style={styles.notifBadge}><Text style={styles.notifBadgeText}>0</Text></View>
             </TouchableOpacity>
             <TouchableOpacity style={styles.bellBtn} onPress={handleLogout}>
               <Text style={styles.bellIcon}>🔐</Text>
@@ -897,7 +897,7 @@ const appendMessage = async (threadId: string, msg: ChatMsg, previewText: string
           <TouchableOpacity style={styles.navItem} onPress={() => { setSelectedFriendId(null); setActiveTab("chats"); }}>
             <View>
               <Text style={[styles.navIcon, activeTab === "chats" && !selectedFriend && styles.navIconActive]}>💬</Text>
-              <View style={styles.chatBadge}><Text style={styles.chatBadgeText}>5</Text></View>
+              <View style={styles.chatBadge}><Text style={styles.chatBadgeText}>0</Text></View>
             </View>
             <Text style={[styles.navLabel, activeTab === "chats" && !selectedFriend && styles.navLabelActive]}>المحادثات</Text>
           </TouchableOpacity>
