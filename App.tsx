@@ -38,7 +38,7 @@ export default function App() {
   const [authModalOpen, setAuthModalOpen] = useState(true);
   const handleLogout = async () => {
     try {
-      await supabase.auth.signOut({ scope: "local" });
+      await supabase.auth.signOut();
     } catch (_) {}
     try {
       if (typeof localStorage !== "undefined") {
@@ -50,7 +50,16 @@ export default function App() {
       }
     } catch (_) {}
     if (typeof setSelectedFriendId === "function") setSelectedFriendId(null);
-if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
+    if (typeof setPosts === "function") setPosts([]);
+    if (typeof setThreads === "function") setThreads([]);
+    if (typeof setMessagesByThread === "function") setMessagesByThread({});
+    if (typeof setFriends === "function") setFriends([]);
+    if (typeof setAddedIds === "function") setAddedIds({});
+    if (typeof setMyName === "function") setMyName("");
+    if (typeof setMyHandle === "function") setMyHandle("");
+    if (typeof setMyBio === "function") setMyBio("");
+    if (typeof setMyAvatarUrl === "function") setMyAvatarUrl(null);
+    if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
   };
   const [activeTab, setActiveTab] = useState<TabKey>("home");
   const [filter, setFilter] = useState<FilterKey>("all");
