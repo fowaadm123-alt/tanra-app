@@ -66,7 +66,7 @@ if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
   const [storyViewerIndex, setStoryViewerIndex] = useState<number | null>(null);
   const [commentsPostId, setCommentsPostId] = useState<string | null>(null);
 
-  const [myName, setMyName] = useState("فؤاد");
+  const [myName, setMyName] = useState("");
   const [myHandle, setMyHandle] = useState("@fooow2");
   const [myBio, setMyBio] = useState("");
   const [myAvatarUrl, setMyAvatarUrl] = useState<string | null>(null);
@@ -400,13 +400,13 @@ if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
       return;
     }
     const created: FriendProfile = {
-      id: `custom-${clean}`,
+      id: `user-${Date.now()}`,
       name: clean,
       bio: "عضو في التطبيق · مشاركات وتفاعلات مستمرة",
       statusText: "متصل الآن",
       postsCount: 0,
       friendsCount: 0,
-      friendsList: ["أحمد الشمري", "سارة العتيبي"],
+      friendsList: [],
     };
     setFriends((prev) => [...prev, created]);
     setSelectedFriendId(created.id);
