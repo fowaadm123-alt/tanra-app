@@ -126,7 +126,10 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
         email: cleanEmail,
         password,
         options: {
-          data: { username: cleanUsername || cleanEmail.split("@")[0] },
+          data: { username: cleanUsername || cleanEmail.split("@")[0],
+              display_name: cleanUsername || cleanEmail.split("@")[0],
+              handle: "@" + (cleanUsername || cleanEmail.split("@")[0]).replace(/^@+/, ""),
+              updated_at: new Date().toISOString(),},
         },
       });
       if (error) {
@@ -139,6 +142,9 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
               id: data.user.id,
               email: cleanEmail,
               username: cleanUsername || cleanEmail.split("@")[0],
+              display_name: cleanUsername || cleanEmail.split("@")[0],
+              handle: "@" + (cleanUsername || cleanEmail.split("@")[0]).replace(/^@+/, ""),
+              updated_at: new Date().toISOString(),
             },
             { onConflict: "id" }
           );
@@ -188,6 +194,9 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
             id: userId,
             email: cleanEmail,
             username: resolvedUsername,
+                display_name: resolvedUsername,
+                handle: "@" + resolvedUsername.replace(/^@+/, ""),
+                updated_at: new Date().toISOString(),
           },
           { onConflict: "id" }
         );
@@ -198,6 +207,7 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
         email: cleanEmail,
         username: resolvedUsername,
       });
+            onClose();
       onClose();
     } catch {
       setErrorMsg("تعذر التحقق من رمز التأكيد الآن.");

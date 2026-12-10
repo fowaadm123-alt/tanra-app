@@ -180,7 +180,8 @@ export async function fetchRemoteProfiles(): Promise<FriendProfile[] | null> {
 
     return data.map((row: any, i: number) => ({
       id: String(row.id || `db-p-${i}`),
-      name: String(row.display_name || "").trim(),
+      name: String(row.display_name || row.username || "").trim(),
+        handle: String(row.handle || (row.username ? "@" + String(row.username).replace(/^@+/, "") : "")).trim(),
       bio: String(row.bio || ""),
       statusText: String(row.status_text || ""),
       postsCount: Number(row.posts_count ?? 0),
