@@ -108,7 +108,7 @@ if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
           });
         }
 
-      const remoteProfiles = await fetchRemoteProfiles();
+      const remoteProfiles = authModalOpen ? [] : await fetchRemoteProfiles();
       if (active && remoteProfiles && remoteProfiles.length > 0) {
           setFriends((prev) => {
             const byKey = new Map<string, FriendProfile>();
@@ -364,7 +364,7 @@ if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
       bio: "عضو في التطبيق · مشاركات وتفاعلات مستمرة",
       statusText: "متصل الآن",
       postsCount: 12,
-      friendsCount: 85,
+      friendsCount: 0,
       friendsList: ["أحمد الشمري", "سارة العتيبي"],
     };
     setFriends((prev) => [...prev, created]);
