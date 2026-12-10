@@ -32,6 +32,8 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
   const [resetSent, setResetSent] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [otpRequired, setOtpRequired] = useState(false);
+  const [otpCode, setOtpCode] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const resolveEmailFromIdentifier = async (rawInput: string): Promise<string | null> => {
@@ -142,8 +144,8 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
           );
         }
         if (!data.session) {
-          setErrorMsg("تم إنشاء الحساب! يرجى تأكيد بريدك الإلكتروني من الرابط المرسل ثم تسجيل الدخول.");
-          setMode("login");
+          setOtpRequired(true);
+          setErrorMsg("تم إنشاء الحساب! أدخل رمز التأكيد المرسل إلى بريدك الإلكتروني أو اضغط رابط التأكيد.");
           return;
         }
       onSuccess?.({
@@ -153,6 +155,52 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
       onClose();
     } catch {
       setErrorMsg("حدث خطأ أثناء إنشاء الحساب.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+
+  const handleVerifyOtp = async () => {
+    setErrorMsg("");
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanToken = otpCode.trim();
+    if (!cleanEmail || !cleanToken) {
+      setErrorMsg("يرجى إدخال البريد الإلكتروني ورمز التأكيد.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({
+        email: cleanEmail,
+        token: cleanToken,
+        type: "signup",
+      });
+      if (error) {
+        setErrorMsg(error.message || "رمز التأكيد غير صحيح أو منتهي الصلاحية.");
+        return;
+      }
+      const userId = data?.user?.id;
+      const resolvedUsername = username.trim() || cleanEmail.split("@")[0];
+      if (userId) {
+        await supabase.from("profiles").upsert(
+          {
+            id: userId,
+            email: cleanEmail,
+            username: resolvedUsername,
+          },
+          { onConflict: "id" }
+        );
+      }
+      setOtpRequired(false);
+      setOtpCode("");
+      onSuccess?.({
+        email: cleanEmail,
+        username: resolvedUsername,
+      });
+      onClose();
+    } catch {
+      setErrorMsg("تعذر التحقق من رمز التأكيد الآن.");
     } finally {
       setLoading(false);
     }
@@ -278,7 +326,7 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
           )}
           <TouchableOpacity
             style={styles.submitBtn}
-            onPress={mode === "login" ? handleLogin : handleSignup}
+            onPress={otpRequired ? handleVerifyOtp : mode === "login" ? handleLogin : handleSignup}
             disabled={loading}
           >
             {loading ? (
