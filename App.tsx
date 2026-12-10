@@ -390,7 +390,7 @@ if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
       name: clean,
       bio: "عضو في التطبيق · مشاركات وتفاعلات مستمرة",
       statusText: "متصل الآن",
-      postsCount: 12,
+      postsCount: 0,
       friendsCount: 0,
       friendsList: ["أحمد الشمري", "سارة العتيبي"],
     };
@@ -584,6 +584,10 @@ const appendMessage = async (threadId: string, msg: ChatMsg, previewText: string
         visible={true}
         onClose={() => {
           setAuthModalOpen(false);
+          setPosts([]);
+          setThreads([]);
+          setFriends([]);
+          setAddedIds({});
           if (isSupabaseReady() && myName.trim()) {
             upsertRemoteProfile({
               displayName: myName.trim(),
@@ -900,7 +904,7 @@ const appendMessage = async (threadId: string, msg: ChatMsg, previewText: string
 
       {storyViewerIndex !== null && (
         <StoryViewerModal
-          stories={STORIES}
+          stories={[]}
           startIndex={storyViewerIndex}
           onClose={() => setStoryViewerIndex(null)}
           onReplyInChat={handleReplyToStory}
