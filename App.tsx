@@ -56,11 +56,11 @@ if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
   const [filter, setFilter] = useState<FilterKey>("all");
   const [friendQuery, setFriendQuery] = useState("");
   const [onlyNewUsers, setOnlyNewUsers] = useState(false);
-  const [friends, setFriends] = useState<FriendProfile[]>(INITIAL_FRIENDS);
-  const [addedIds, setAddedIds] = useState<Record<string, boolean>>({ f1: true, f2: true });
+  const [friends, setFriends] = useState<FriendProfile[]>([]);
+  const [addedIds, setAddedIds] = useState<Record<string, boolean>>({});
   const [selectedFriendId, setSelectedFriendId] = useState<string | null>(null);
   const [draftPost, setDraftPost] = useState("");
-  const [posts, setPosts] = useState<PostItem[]>(INITIAL_POSTS);
+  const [posts, setPosts] = useState<PostItem[]>([]);
   const [ringEnabled, setRingEnabled] = useState(true);
 
   const [storyViewerIndex, setStoryViewerIndex] = useState<number | null>(null);
@@ -71,7 +71,7 @@ if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
   const [myBio, setMyBio] = useState("");
   const [myAvatarUrl, setMyAvatarUrl] = useState<string | null>(null);
 
-  const [threads, setThreads] = useState<ChatThread[]>(INITIAL_THREADS);
+  const [threads, setThreads] = useState<ChatThread[]>([]);
   const [openThread, setOpenThread] = useState<ChatThread | null>(null);
   const [messagesByThread, setMessagesByThread] = useState<Record<string, ChatMsg[]>>({
     c1: [
@@ -99,8 +99,13 @@ if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
     (async () => {
       const remotePosts = await fetchRemotePosts();
       if (active && remotePosts && remotePosts.length > 0) {
-        setPosts(remotePosts);
-      }
+          setPosts((prev) => {
+            const byId = new Map<string, PostItem>();
+            for (const p of prev) byId.set(String(p.id), p);
+            for (const p of remotePosts) byId.set(String(p.id), p);
+            return Array.from(byId.values());
+          });
+        }
 
       const remoteProfiles = await fetchRemoteProfiles();
       if (active && remoteProfiles && remoteProfiles.length > 0) {
@@ -234,15 +239,13 @@ if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
           if (sender === myName) return;
           const isDeleted = Boolean(row.deleted_for_everyone) || row.kind === "deleted";
           const incoming: ChatMsg = {
-            id: String(row.id),
-            kind: isDeleted ? "deleted" : row.kind === "audio" ? "audio" : "text",
-            text: isDeleted ? "تم حذف هذه الرسالة" : String(row.body || ""),
-            audioUrl: isDeleted ? undefined : row.audio_url || undefined,
-            durationSec: row.duration_sec ? Number(row.duration_sec) : undefined,
-            mine: false,
-            time: "الآن",
-            status: row.status === "read" ? "read" : "delivered",
-          };
+      id: String(row.id ?? Date.now()),
+      kind: "text",
+      text: String(row.body ?? row.text ?? ""),
+      mine: false,
+      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      status: row.status === "read" ? "read" : "delivered",
+    };
           setMessagesByThread((prev) => {
             const list = prev[threadKey] || [];
             if (list.some((m) => m.id === incoming.id)) return prev;
@@ -251,7 +254,7 @@ if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
           setThreads((prev) =>
             prev.map((t) =>
               t.id === threadKey
-                ? { ...t, lastMessage: incoming.kind === "audio" ? `🎤 ${incoming.text}` : incoming.text, time: "الآن" }
+                ? { ...t, lastMessage: incoming.kind === "audio" ? `🎤 ${incoming.text}` : incoming.text}
                 : t
             )
           );
@@ -329,6 +332,18 @@ if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
     () => friends.filter((f) => !!addedIds[f.id]),
     [friends, addedIds]
   );
+      const visibleFeedPosts = useMemo(() => {
+        const friendNames = new Set(
+          addedFriendsList.map((f) => String(f.name || "").trim().toLowerCase()).filter(Boolean)
+        );
+        const meLower = String(myName || "").trim().toLowerCase();
+        return posts.filter((p) => {
+          const authorLower = String(p.author || "").trim().toLowerCase();
+          if (!authorLower) return false;
+          if (meLower && authorLower === meLower) return true;
+          return friendNames.has(authorLower);
+        });
+      }, [posts, addedFriendsList, myName]);
 
   const activeCommentPost = useMemo(
     () => (commentsPostId ? posts.find((p) => p.id === commentsPostId) || null : null),
@@ -388,21 +403,28 @@ if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
       kind: "posts",
       mediaLabel: "منشور جديد",
     });
-    const nextItem: PostItem = saved || {
-        id: String(Date.now()),
-        author: myName,
-        kind: "posts",
-        body: clean,
-        mediaLabel: "منشور جديد",
-        time: "الآن",
-        likes: 0,
-        comments: [],
-      };
-      setPosts((prev) => (prev.some((p) => p.id === nextItem.id) ? prev : [nextItem, ...prev]));
-    setPosts((prev) => (prev.some((p) => p.id === nextItem.id) ? prev : [nextItem, ...prev]));
+    const rawPost = saved || {
+    id: String(Date.now()),
+    author: myName,
+    kind: "posts" as const,
+    body: clean,
+    mediaLabel: "مرفق وسائط",
+    likes: "0",
+    comments: "0",
+    timeAgo: "الآن",
+    reposts: "0",
   };
+  const nextItem: PostItem = {
+    ...rawPost,
+    likes: String(rawPost.likes ?? "0"),
+    comments: typeof rawPost.comments === "string" ? rawPost.comments : "0",
+    reposts: String(rawPost.reposts ?? "0"),
+    timeAgo: String(rawPost.timeAgo || "الآن"),
+  };
+  setPosts((prev) => [nextItem, ...prev.filter((p) => p.id !== nextItem.id)]);
+};
 
-  const handleAddComment = async (postId: string, commentText: string) => {
+const handleAddComment = async (postId: string, commentText: string) => {
     const savedComment = await createRemoteComment(postId, myName, commentText);
     const commentObj = savedComment || {
       id: String(Date.now()),
@@ -438,36 +460,36 @@ if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
   };
 
   const openChatWithFriend = (name: string) => {
-    const clean = sanitizeNameOnly(name);
-    const existing = threads.find((t) => t.name === clean);
-    if (existing) return openChatThread(existing);
-    const created: ChatThread = { id: `c-${Date.now()}`, name: clean, lastMessage: "بدء محادثة جديدة", time: "الآن", unread: 0 };
+  const clean = sanitizeNameOnly(name);
+  const existing = threads.find((t) => t.name === clean);
+  if (existing) return openChatThread(existing);
+  const created: ChatThread = { id: `c-${Date.now()}`, name: clean, lastMessage: "بدء محادثة جديدة", unread: 0, time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) };
+  setThreads((prev) => [created, ...prev]);
+  setMessagesByThread((prev) => ({ ...prev, [created.id]: [] }));
+  openChatThread(created);
+};
+
+const handleReplyToStory = (friendName: string, replyText: string) => {
+  const clean = sanitizeNameOnly(friendName);
+  const existing = threads.find((t) => t.name === clean);
+  const targetId = existing ? existing.id : `c-${Date.now()}`;
+  if (!existing) {
+    const created: ChatThread = { id: targetId, name: clean, lastMessage: replyText, unread: 0, time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) };
     setThreads((prev) => [created, ...prev]);
-    setMessagesByThread((prev) => ({ ...prev, [created.id]: [] }));
-    openChatThread(created);
-  };
+  } else {
+    setThreads((prev) => prev.map((t) => (t.id === targetId ? { ...t, lastMessage: replyText, time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) } : t)));
+  }
+  playChime();
+  setMessagesByThread((prev) => ({
+    ...prev,
+    [targetId]: [
+      ...(prev[targetId] || []),
+      { id: String(Date.now()), kind: "text", text: replyText, mine: true, status: "delivered", time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) },
+    ],
+  }));
+};
 
-  const handleReplyToStory = (friendName: string, replyText: string) => {
-    const clean = sanitizeNameOnly(friendName);
-    const existing = threads.find((t) => t.name === clean);
-    const targetId = existing ? existing.id : `c-${Date.now()}`;
-    if (!existing) {
-      const created: ChatThread = { id: targetId, name: clean, lastMessage: replyText, time: "الآن", unread: 0 };
-      setThreads((prev) => [created, ...prev]);
-    } else {
-      setThreads((prev) => prev.map((t) => (t.id === targetId ? { ...t, lastMessage: replyText, time: "الآن" } : t)));
-    }
-    playChime();
-    setMessagesByThread((prev) => ({
-      ...prev,
-      [targetId]: [
-        ...(prev[targetId] || []),
-        { id: String(Date.now()), kind: "text", text: replyText, mine: true, time: "الآن", status: "delivered" },
-      ],
-    }));
-  };
-
-  const appendMessage = async (threadId: string, msg: ChatMsg, previewText: string) => {
+const appendMessage = async (threadId: string, msg: ChatMsg, previewText: string) => {
     playChime();
     const remoteId =
       msg.kind === "text" || msg.kind === "audio"
@@ -482,7 +504,7 @@ if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
         : null;
     const finalMsg = remoteId ? { ...msg, id: remoteId } : msg;
     setMessagesByThread((prev) => ({ ...prev, [threadId]: [...(prev[threadId] || []), finalMsg] }));
-    setThreads((prev) => prev.map((t) => (t.id === threadId ? { ...t, lastMessage: previewText, time: "الآن" } : t)));
+    setThreads((prev) => prev.map((t) => (t.id === threadId ? { ...t, lastMessage: previewText} : t)));
   };
 
   const deleteForMe = (threadId: string, msg: ChatMsg) => {
@@ -508,7 +530,7 @@ if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
       );
       const last = nextList[nextList.length - 1];
       if (last?.id === msg.id) {
-        setThreads((tp) => tp.map((t) => (t.id === threadId ? { ...t, lastMessage: "🚫 تم حذف هذه الرسالة", time: "الآن" } : t)));
+        setThreads((tp) => tp.map((t) => (t.id === threadId ? { ...t, lastMessage: "🚫 تم حذف هذه الرسالة"} : t)));
       }
       return { ...prev, [threadId]: nextList };
     });
