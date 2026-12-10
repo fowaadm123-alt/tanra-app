@@ -324,6 +324,18 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
               <Text style={styles.linkText}>العودة إلى تسجيل الدخول</Text>
             </TouchableOpacity>
           )}
+        {otpRequired && (
+          <TextInput
+            style={styles.input}
+            placeholder="رمز التأكيد (OTP)"
+            placeholderTextColor="#888"
+            value={otpCode}
+            onChangeText={setOtpCode}
+            keyboardType="number-pad"
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+        )}
           <TouchableOpacity
             style={styles.submitBtn}
             onPress={otpRequired ? handleVerifyOtp : mode === "login" ? handleLogin : handleSignup}
