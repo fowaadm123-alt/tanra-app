@@ -80,7 +80,7 @@ export async function createRemotePost(params: {
       .select()
       .single();
 
-    if (error || !data) return null;
+    if (error || !data) { if (error) console.error("[supabaseSync]", error); return null; }
     return {
       id: String(data.id),
       author: String(data.author_name),
@@ -118,7 +118,7 @@ export async function createRemoteComment(
       .select()
       .single();
 
-    if (error || !data) return null;
+    if (error || !data) { if (error) console.error("[supabaseSync]", error); return null; }
     return {
       id: String(data.id),
       author: String(data.author_name),
@@ -164,7 +164,7 @@ export async function upsertRemoteProfile(params: {
         status_text: "",
       });
     }
-  } catch {}
+  } catch (err) { console.error("[supabaseSync catch]", err); }
 }
 
 export async function fetchRemoteProfiles(): Promise<FriendProfile[] | null> {
@@ -205,7 +205,7 @@ export async function fetchRemoteMessages(
       .order("created_at", { ascending: true })
       .limit(100);
 
-    if (error || !Array.isArray(data)) return null;
+    if (error || !Array.isArray(data)) { if (error) console.error("[supabaseSync]", error); return null; }
     return data.map((row: any) => {
       const isDeleted = Boolean(row.deleted_for_everyone) || row.kind === "deleted";
       return {
@@ -249,7 +249,7 @@ export async function createRemoteMessage(params: {
       .select("id")
       .single();
 
-    if (error || !data?.id) return null;
+    if (error || !data?.id) { if (error) console.error("[supabaseSync]", error); return null; }
     return String(data.id);
   } catch {
     return null;
@@ -268,5 +268,5 @@ export async function markMessageDeletedForEveryone(messageId: string): Promise<
         deleted_for_everyone: true,
       })
       .eq("id", messageId);
-  } catch {}
+  } catch (err) { console.error("[supabaseSync catch]", err); }
 }
