@@ -73,20 +73,34 @@ if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
 
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [openThread, setOpenThread] = useState<ChatThread | null>(null);
-  const [messagesByThread, setMessagesByThread] = useState<Record<string, ChatMsg[]>>({
-    c1: [
-      { id: "m1", kind: "text", text: "هلا", mine: false, time: "12:40" },
-      { id: "m2", kind: "text", text: "هلا بك", mine: true, time: "12:41", status: "read" },
-    ],
-    c2: [
-      { id: "m3", kind: "text", text: "جاهزين للمكالمة الصوتية والفيديو", mine: false, time: "12:20" },
-      { id: "m4", kind: "text", text: "تم استلام رسالتك", mine: true, time: "12:22", status: "delivered" },
-    ],
-  });
+  const [messagesByThread, setMessagesByThread] = useState<Record<string, ChatMsg[]>>({});
 
   const [callPeer, setCallPeer] = useState<string | null>(null);
   const [callMode, setCallMode] = useState<CallMode>("audio");
   const audioCtxRef = useRef<AudioContext | null>(null);
+
+
+  useEffect(() => {
+    let mounted = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (!mounted) return;
+      if (data?.session) {
+        setAuthModalOpen(false);
+      }
+    }).catch(() => {});
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!mounted) return;
+      if (session) {
+        setAuthModalOpen(false);
+      } else if (event === "SIGNED_OUT") {
+        setAuthModalOpen(true);
+      }
+    });
+    return () => {
+      mounted = false;
+      authListener?.subscription?.unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -677,7 +691,7 @@ const appendMessage = async (threadId: string, msg: ChatMsg, previewText: string
               <View style={styles.addStoryPlusCircle}><Text style={styles.addStoryPlus}>+</Text></View>
               <Text style={styles.addStoryText}>إضافة{"\n"}قصة</Text>
             </TouchableOpacity>
-            {STORIES.map((st, index) => (
+            {([] as typeof STORIES).map((st, index) => (
               <TouchableOpacity key={st.id} style={styles.storyItem} onPress={() => setStoryViewerIndex(index)}>
                 <View style={[styles.storyRing, { borderColor: st.ringColor }]}>
                   <View style={styles.storyInner}><Text style={styles.storyInnerText}>{st.badge}</Text></View>
