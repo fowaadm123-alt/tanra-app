@@ -95,6 +95,7 @@ if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
   }, []);
 
   useEffect(() => {
+    if (authModalOpen) return;
     let active = true;
     (async () => {
       const remotePosts = await fetchRemotePosts();
