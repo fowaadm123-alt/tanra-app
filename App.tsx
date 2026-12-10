@@ -335,7 +335,30 @@ export default function App() {
           }));
         }
       )
-      .subscribe();
+      .on(
+          "postgres_changes",
+          { event: "INSERT", schema: "public", table: "messages", filter: `thread_key=eq.${threadKey}` },
+          (payload: any) => {
+            const row = payload?.new;
+            if (!row) return;
+            const incoming: ChatMsg = {
+              id: String(row.id || Date.now()),
+              kind: row.kind === "audio" ? "audio" : row.kind === "deleted" ? "deleted" : "text",
+              text: String(row.body ?? row.text ?? ""),
+              mine: false,
+              time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              status: row.status === "read" ? "read" : "delivered",
+              audioUrl: row.audio_url ? String(row.audio_url) : undefined,
+              durationSec: typeof row.duration_sec === "number" ? row.duration_sec : undefined,
+            };
+            setMessagesByThread((prev) => {
+              const list = prev[threadKey] || [];
+              if (list.some((m) => m.id === incoming.id)) return prev;
+              return { ...prev, [threadKey]: [...list, incoming] };
+            });
+          }
+        )
+        .subscribe();
 
     return () => {
       active = false;
