@@ -151,7 +151,7 @@ export async function upsertRemoteProfile(params: {
           display_name: params.displayName,
           bio: params.bio,
           avatar_url: params.avatarUrl,
-          status_text: "متصل الآن",
+          status_text: "",
           updated_at: new Date().toISOString(),
         })
         .eq("id", existing.id);
@@ -161,7 +161,7 @@ export async function upsertRemoteProfile(params: {
         handle: params.handle,
         bio: params.bio,
         avatar_url: params.avatarUrl,
-        status_text: "متصل الآن",
+        status_text: "",
       });
     }
   } catch {}
@@ -180,9 +180,9 @@ export async function fetchRemoteProfiles(): Promise<FriendProfile[] | null> {
 
     return data.map((row: any, i: number) => ({
       id: String(row.id || `db-p-${i}`),
-      name: String(row.display_name || "مستخدم"),
-      bio: String(row.bio || "عضو في التطبيق"),
-      statusText: String(row.status_text || "متصل الآن"),
+      name: String(row.display_name || "").trim(),
+      bio: String(row.bio || ""),
+      statusText: String(row.status_text || ""),
       postsCount: Number(row.posts_count ?? 0),
       friendsCount: Number(row.friends_count ?? 0),
       friendsList: [],
