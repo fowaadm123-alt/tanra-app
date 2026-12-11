@@ -351,7 +351,15 @@ export default AuthGateScreen;
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
+    position: Platform.OS === "web" ? ("fixed" as any) : "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: "100%",
+    height: "100%",
+    zIndex: 99999,
+    elevation: 99999,
     backgroundColor: "#0b0f17",
   },
   scrollContent: {
