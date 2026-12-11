@@ -36,80 +36,50 @@ import { InstallAppBanner } from "./InstallAppBanner";
 
 export default function App() {
   const [authModalOpen, setAuthModalOpen] = useState(true);
-  const handleLogout = async () => {
-    try {
-      await supabase.auth.signOut();
-    } catch (_) {}
-    try {
-      if (typeof localStorage !== "undefined") {
-        Object.keys(localStorage).forEach((k) => {
-          if (k.startsWith("sb-") && k.endsWith("-auth-token")) {
-            localStorage.removeItem(k);
-          }
-        });
-      }
-    } catch (_) {}
-    if (typeof setSelectedFriendId === "function") setSelectedFriendId(null);
-    if (typeof setPosts === "function") setPosts([]);
-    if (typeof setThreads === "function") setThreads([]);
-    if (typeof setMessagesByThread === "function") setMessagesByThread({});
-    if (typeof setFriends === "function") setFriends([]);
-    if (typeof setAddedIds === "function") setAddedIds({});
-    if (typeof setMyName === "function") setMyName("");
-    if (typeof setMyHandle === "function") setMyHandle("");
-    if (typeof setMyBio === "function") setMyBio("");
-    if (typeof setMyAvatarUrl === "function") setMyAvatarUrl(null);
-    if (typeof setAuthModalOpen === "function") setAuthModalOpen(true);
-  };
   const [activeTab, setActiveTab] = useState<TabKey>("home");
   const [filter, setFilter] = useState<FilterKey>("all");
   const [friendQuery, setFriendQuery] = useState("");
   const [onlyNewUsers, setOnlyNewUsers] = useState(false);
-  const [friends, setFriends] = useState<FriendProfile[]>([]);
-  const [addedIds, setAddedIds] = useState<Record<string, boolean>>({});
+  const [friends, setFriends] = useState<FriendProfile[]>(INITIAL_FRIENDS);
+  const [addedIds, setAddedIds] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = typeof window !== "undefined" ? window.localStorage.getItem("tanra_added_ids_v1") : null;
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") return parsed;
+      }
+    } catch {}
+    return { f1: true, f2: true };
+  });
   const [selectedFriendId, setSelectedFriendId] = useState<string | null>(null);
   const [draftPost, setDraftPost] = useState("");
-  const [posts, setPosts] = useState<PostItem[]>([]);
+  const [posts, setPosts] = useState<PostItem[]>(INITIAL_POSTS);
   const [ringEnabled, setRingEnabled] = useState(true);
 
   const [storyViewerIndex, setStoryViewerIndex] = useState<number | null>(null);
   const [commentsPostId, setCommentsPostId] = useState<string | null>(null);
 
-  const [myName, setMyName] = useState("");
+  const [myName, setMyName] = useState("فؤاد");
   const [myHandle, setMyHandle] = useState("@fooow2");
   const [myBio, setMyBio] = useState("");
   const [myAvatarUrl, setMyAvatarUrl] = useState<string | null>(null);
 
-  const [threads, setThreads] = useState<ChatThread[]>([]);
+  const [threads, setThreads] = useState<ChatThread[]>(INITIAL_THREADS);
   const [openThread, setOpenThread] = useState<ChatThread | null>(null);
-  const [messagesByThread, setMessagesByThread] = useState<Record<string, ChatMsg[]>>({});
+  const [messagesByThread, setMessagesByThread] = useState<Record<string, ChatMsg[]>>({
+    c1: [
+      { id: "m1", kind: "text", text: "هلا", mine: false, time: "12:40" },
+      { id: "m2", kind: "text", text: "هلا بك", mine: true, time: "12:41", status: "read" },
+    ],
+    c2: [
+      { id: "m3", kind: "text", text: "جاهزين للمكالمة الصوتية والفيديو", mine: false, time: "12:20" },
+      { id: "m4", kind: "text", text: "تم استلام رسالتك", mine: true, time: "12:22", status: "delivered" },
+    ],
+  });
 
   const [callPeer, setCallPeer] = useState<string | null>(null);
   const [callMode, setCallMode] = useState<CallMode>("audio");
   const audioCtxRef = useRef<AudioContext | null>(null);
-
-
-  useEffect(() => {
-    let mounted = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (!mounted) return;
-      if (data?.session) {
-        setAuthModalOpen(false);
-      }
-    }).catch(() => {});
-    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
-      if (!mounted) return;
-      if (session) {
-        setAuthModalOpen(false);
-      } else if (event === "SIGNED_OUT") {
-        setAuthModalOpen(true);
-      }
-    });
-    return () => {
-      mounted = false;
-      authListener?.subscription?.unsubscribe();
-    };
-  }, []);
 
   useEffect(() => {
     return () => {
@@ -118,42 +88,26 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (authModalOpen) return;
     let active = true;
     (async () => {
       const remotePosts = await fetchRemotePosts();
       if (active && remotePosts && remotePosts.length > 0) {
-          setPosts((prev) => {
-            const byId = new Map<string, PostItem>();
-            for (const p of prev) byId.set(String(p.id), p);
-            for (const p of remotePosts) byId.set(String(p.id), p);
-            return Array.from(byId.values());
-          });
-        }
+        setPosts(remotePosts);
+      }
 
-      const remoteProfiles = authModalOpen ? [] : await fetchRemoteProfiles();
+      const remoteProfiles = await fetchRemoteProfiles();
       if (active && remoteProfiles && remoteProfiles.length > 0) {
-          setFriends((prev) => {
-            const byKey = new Map<string, FriendProfile>();
-            for (const item of prev) {
-              byKey.set(String(item.id || item.name).trim(), item);
-            }
-            for (const rp of remoteProfiles) {
-              const cleanName = String(rp.name || "").trim();
-              if (!cleanName) continue;
-              const key = String(rp.id || cleanName).trim();
-              const existing = byKey.get(key);
-              byKey.set(key, {
-                ...(existing || {}),
-                ...rp,
-                id: rp.id || existing?.id || key,
-                name: cleanName,
-              });
-            }
-            return Array.from(byKey.values());
-          });
-        }
-      })();
+        setFriends((prev) => {
+          const byName = new Map<string, FriendProfile>();
+          for (const item of prev) byName.set(sanitizeNameOnly(item.name), item);
+          for (const rp of remoteProfiles) {
+            const clean = sanitizeNameOnly(rp.name);
+            if (!byName.has(clean)) byName.set(clean, { ...rp, name: clean });
+          }
+          return Array.from(byName.values());
+        });
+      }
+    })();
 
     if (!isSupabaseReady() || typeof (supabase as any).channel !== "function") {
       return () => {
@@ -163,34 +117,7 @@ export default function App() {
 
     const channel = (supabase as any)
       .channel("live-social-feed")
-      
       .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "profiles" },
-        (payload: any) => {
-          const row = payload?.new;
-          if (!row || !active) return;
-          const cleanName = String(row.name || "").trim();
-          if (!cleanName) return;
-          const incomingProfile: FriendProfile = {
-            id: String(row.id || cleanName),
-            name: sanitizeNameOnly(cleanName),
-            bio: String(row.bio || ""),
-            statusText: String(row.status_text || ""),
-            postsCount: Number(row.posts_count || 0),
-            friendsCount: Number(row.friends_count || 0),
-            friendsList: [],
-          };
-          setFriends((prev) => {
-            const byKey = new Map<string, FriendProfile>();
-            for (const f of prev) byKey.set(String(f.id || f.name).trim(), f);
-            const existing = byKey.get(incomingProfile.id) || byKey.get(incomingProfile.name);
-            byKey.set(incomingProfile.id, { ...(existing || {}), ...incomingProfile });
-            return Array.from(byKey.values());
-          });
-        }
-      )
-.on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "posts" },
         (payload: any) => {
@@ -248,7 +175,7 @@ export default function App() {
         (supabase as any).removeChannel(channel);
       } catch {}
     };
-  }, [authModalOpen]);
+  }, []);
 
   useEffect(() => {
     if (!openThread) return;
@@ -258,17 +185,7 @@ export default function App() {
     (async () => {
       const remoteMsgs = await fetchRemoteMessages(threadKey, myName);
       if (active && remoteMsgs && remoteMsgs.length > 0) {
-        setMessagesByThread((prev) => {
-        const current = prev[threadKey] || [];
-        const byId = new Map<string, ChatMsg>();
-        for (const m of current) {
-          byId.set(String(m.id || (m.text + "_" + m.time)), m);
-        }
-        for (const m of remoteMsgs) {
-          byId.set(String(m.id || (m.text + "_" + m.time)), m);
-        }
-        return { ...prev, [threadKey]: Array.from(byId.values()) };
-      });
+        setMessagesByThread((prev) => ({ ...prev, [threadKey]: remoteMsgs }));
       }
     })();
 
@@ -290,13 +207,15 @@ export default function App() {
           if (sender === myName) return;
           const isDeleted = Boolean(row.deleted_for_everyone) || row.kind === "deleted";
           const incoming: ChatMsg = {
-      id: String(row.id ?? Date.now()),
-      kind: "text",
-      text: String(row.body ?? row.text ?? ""),
-      mine: false,
-      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      status: row.status === "read" ? "read" : "delivered",
-    };
+            id: String(row.id),
+            kind: isDeleted ? "deleted" : row.kind === "audio" ? "audio" : "text",
+            text: isDeleted ? "تم حذف هذه الرسالة" : String(row.body || ""),
+            audioUrl: isDeleted ? undefined : row.audio_url || undefined,
+            durationSec: row.duration_sec ? Number(row.duration_sec) : undefined,
+            mine: false,
+            time: "الآن",
+            status: row.status === "read" ? "read" : "delivered",
+          };
           setMessagesByThread((prev) => {
             const list = prev[threadKey] || [];
             if (list.some((m) => m.id === incoming.id)) return prev;
@@ -305,7 +224,7 @@ export default function App() {
           setThreads((prev) =>
             prev.map((t) =>
               t.id === threadKey
-                ? { ...t, lastMessage: incoming.kind === "audio" ? `🎤 ${incoming.text}` : incoming.text}
+                ? { ...t, lastMessage: incoming.kind === "audio" ? `🎤 ${incoming.text}` : incoming.text, time: "الآن" }
                 : t
             )
           );
@@ -335,30 +254,7 @@ export default function App() {
           }));
         }
       )
-      .on(
-          "postgres_changes",
-          { event: "INSERT", schema: "public", table: "messages", filter: `thread_key=eq.${threadKey}` },
-          (payload: any) => {
-            const row = payload?.new;
-            if (!row) return;
-            const incoming: ChatMsg = {
-              id: String(row.id || Date.now()),
-              kind: row.kind === "audio" ? "audio" : row.kind === "deleted" ? "deleted" : "text",
-              text: String(row.body ?? row.text ?? ""),
-              mine: false,
-              time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-              status: row.status === "read" ? "read" : "delivered",
-              audioUrl: row.audio_url ? String(row.audio_url) : undefined,
-              durationSec: typeof row.duration_sec === "number" ? row.duration_sec : undefined,
-            };
-            setMessagesByThread((prev) => {
-              const list = prev[threadKey] || [];
-              if (list.some((m) => m.id === incoming.id)) return prev;
-              return { ...prev, [threadKey]: [...list, incoming] };
-            });
-          }
-        )
-        .subscribe();
+      .subscribe();
 
     return () => {
       active = false;
@@ -402,22 +298,14 @@ export default function App() {
     [friends, selectedFriendId]
   );
 
-  const addedFriendsList = useMemo(
-    () => friends.filter((f) => !!addedIds[f.id]),
-    [friends, addedIds]
-  );
-      const visibleFeedPosts = useMemo(() => {
-        const friendNames = new Set(
-          addedFriendsList.map((f) => String(f.name || "").trim().toLowerCase()).filter(Boolean)
-        );
-        const meLower = String(myName || "").trim().toLowerCase();
-        return posts.filter((p) => {
-          const authorLower = String(p.author || "").trim().toLowerCase();
-          if (!authorLower) return false;
-          if (meLower && authorLower === meLower) return true;
-          return friendNames.has(authorLower);
-        });
-      }, [posts, addedFriendsList, myName]);
+  const addedFriendsList = useMemo(() => {
+    const meClean = sanitizeNameOnly(myName || "").toLowerCase();
+    return friends.filter((f) => {
+      const fClean = sanitizeNameOnly(f.name || "").toLowerCase();
+      if (meClean && fClean === meClean) return false;
+      return !!addedIds[f.id];
+    });
+  }, [friends, addedIds, myName]);
 
   const activeCommentPost = useMemo(
     () => (commentsPostId ? posts.find((p) => p.id === commentsPostId) || null : null),
@@ -432,13 +320,13 @@ export default function App() {
       return;
     }
     const created: FriendProfile = {
-      id: `user-${Date.now()}`,
+      id: `custom-${clean}`,
       name: clean,
       bio: "عضو في التطبيق · مشاركات وتفاعلات مستمرة",
       statusText: "متصل الآن",
-      postsCount: 0,
-      friendsCount: 0,
-      friendsList: [],
+      postsCount: 12,
+      friendsCount: 85,
+      friendsList: ["أحمد الشمري", "سارة العتيبي"],
     };
     setFriends((prev) => [...prev, created]);
     setSelectedFriendId(created.id);
@@ -446,16 +334,19 @@ export default function App() {
 
   const filteredFriends = useMemo(() => {
     const q = friendQuery.trim().toLowerCase();
-    const list = friends.filter((f) => (onlyNewUsers ? !addedIds[f.id] : true));
+    const meClean = sanitizeNameOnly(myName || "").toLowerCase();
+    const list = friends
+      .map((f) => ({ ...f, name: sanitizeNameOnly(f.name) }))
+      .filter((f) => {
+        const fClean = sanitizeNameOnly(f.name || "").toLowerCase();
+        if (meClean && fClean === meClean) return false;
+        return onlyNewUsers ? !addedIds[f.id] : true;
+      });
     if (!q) return list;
-    return list.filter((f) => {
-      const name = String(f.name || "").toLowerCase();
-      const handle = String((f as any).handle || "").toLowerCase();
-      const bio = String(f.bio || "").toLowerCase();
-      const status = String(f.statusText || "").toLowerCase();
-      return name.includes(q) || handle.includes(q) || bio.includes(q) || status.includes(q);
-    });
-  }, [friends, friendQuery, onlyNewUsers, addedIds]);
+    return list.filter(
+      (f) => f.name.toLowerCase().includes(q) || f.bio.toLowerCase().includes(q)
+    );
+  }, [friends, friendQuery, onlyNewUsers, addedIds, myName]);
 
   const visiblePosts = useMemo(
     () => posts.filter((item) => (filter === "all" ? true : item.kind === filter)),
@@ -477,28 +368,22 @@ export default function App() {
       kind: "posts",
       mediaLabel: "منشور جديد",
     });
-    const rawPost = saved || {
-    id: String(Date.now()),
-    author: myName,
-    kind: "posts" as const,
-    body: clean,
-    mediaLabel: "مرفق وسائط",
-    likes: "0",
-    comments: "0",
-    timeAgo: "الآن",
-    reposts: "0",
+    const nextItem: PostItem = saved || {
+      id: String(Date.now()),
+      author: myName,
+      timeAgo: "الآن",
+      kind: "posts",
+      body: clean,
+      mediaLabel: "منشور جديد",
+      likes: "1",
+      comments: "0",
+      reposts: "0",
+      commentsList: [],
+    };
+    setPosts((prev) => (prev.some((p) => p.id === nextItem.id) ? prev : [nextItem, ...prev]));
   };
-  const nextItem: PostItem = {
-    ...rawPost,
-    likes: String(rawPost.likes ?? "0"),
-    comments: typeof rawPost.comments === "string" ? rawPost.comments : "0",
-    reposts: String(rawPost.reposts ?? "0"),
-    timeAgo: String(rawPost.timeAgo || "الآن"),
-  };
-  setPosts((prev) => [nextItem, ...prev.filter((p) => p.id !== nextItem.id)]);
-};
 
-const handleAddComment = async (postId: string, commentText: string) => {
+  const handleAddComment = async (postId: string, commentText: string) => {
     const savedComment = await createRemoteComment(postId, myName, commentText);
     const commentObj = savedComment || {
       id: String(Date.now()),
@@ -534,36 +419,36 @@ const handleAddComment = async (postId: string, commentText: string) => {
   };
 
   const openChatWithFriend = (name: string) => {
-  const clean = sanitizeNameOnly(name);
-  const existing = threads.find((t) => t.name === clean);
-  if (existing) return openChatThread(existing);
-  const created: ChatThread = { id: `c-${Date.now()}`, name: clean, lastMessage: "بدء محادثة جديدة", unread: 0, time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) };
-  setThreads((prev) => [created, ...prev]);
-  setMessagesByThread((prev) => ({ ...prev, [created.id]: [] }));
-  openChatThread(created);
-};
-
-const handleReplyToStory = (friendName: string, replyText: string) => {
-  const clean = sanitizeNameOnly(friendName);
-  const existing = threads.find((t) => t.name === clean);
-  const targetId = existing ? existing.id : `c-${Date.now()}`;
-  if (!existing) {
-    const created: ChatThread = { id: targetId, name: clean, lastMessage: replyText, unread: 0, time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) };
+    const clean = sanitizeNameOnly(name);
+    const existing = threads.find((t) => t.name === clean);
+    if (existing) return openChatThread(existing);
+    const created: ChatThread = { id: `c-${Date.now()}`, name: clean, lastMessage: "بدء محادثة جديدة", time: "الآن", unread: 0 };
     setThreads((prev) => [created, ...prev]);
-  } else {
-    setThreads((prev) => prev.map((t) => (t.id === targetId ? { ...t, lastMessage: replyText, time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) } : t)));
-  }
-  playChime();
-  setMessagesByThread((prev) => ({
-    ...prev,
-    [targetId]: [
-      ...(prev[targetId] || []),
-      { id: String(Date.now()), kind: "text", text: replyText, mine: true, status: "delivered", time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) },
-    ],
-  }));
-};
+    setMessagesByThread((prev) => ({ ...prev, [created.id]: [] }));
+    openChatThread(created);
+  };
 
-const appendMessage = async (threadId: string, msg: ChatMsg, previewText: string) => {
+  const handleReplyToStory = (friendName: string, replyText: string) => {
+    const clean = sanitizeNameOnly(friendName);
+    const existing = threads.find((t) => t.name === clean);
+    const targetId = existing ? existing.id : `c-${Date.now()}`;
+    if (!existing) {
+      const created: ChatThread = { id: targetId, name: clean, lastMessage: replyText, time: "الآن", unread: 0 };
+      setThreads((prev) => [created, ...prev]);
+    } else {
+      setThreads((prev) => prev.map((t) => (t.id === targetId ? { ...t, lastMessage: replyText, time: "الآن" } : t)));
+    }
+    playChime();
+    setMessagesByThread((prev) => ({
+      ...prev,
+      [targetId]: [
+        ...(prev[targetId] || []),
+        { id: String(Date.now()), kind: "text", text: replyText, mine: true, time: "الآن", status: "delivered" },
+      ],
+    }));
+  };
+
+  const appendMessage = async (threadId: string, msg: ChatMsg, previewText: string) => {
     playChime();
     const remoteId =
       msg.kind === "text" || msg.kind === "audio"
@@ -578,7 +463,7 @@ const appendMessage = async (threadId: string, msg: ChatMsg, previewText: string
         : null;
     const finalMsg = remoteId ? { ...msg, id: remoteId } : msg;
     setMessagesByThread((prev) => ({ ...prev, [threadId]: [...(prev[threadId] || []), finalMsg] }));
-    setThreads((prev) => prev.map((t) => (t.id === threadId ? { ...t, lastMessage: previewText} : t)));
+    setThreads((prev) => prev.map((t) => (t.id === threadId ? { ...t, lastMessage: previewText, time: "الآن" } : t)));
   };
 
   const deleteForMe = (threadId: string, msg: ChatMsg) => {
@@ -604,7 +489,7 @@ const appendMessage = async (threadId: string, msg: ChatMsg, previewText: string
       );
       const last = nextList[nextList.length - 1];
       if (last?.id === msg.id) {
-        setThreads((tp) => tp.map((t) => (t.id === threadId ? { ...t, lastMessage: "🚫 تم حذف هذه الرسالة"} : t)));
+        setThreads((tp) => tp.map((t) => (t.id === threadId ? { ...t, lastMessage: "🚫 تم حذف هذه الرسالة", time: "الآن" } : t)));
       }
       return { ...prev, [threadId]: nextList };
     });
@@ -624,34 +509,6 @@ const appendMessage = async (threadId: string, msg: ChatMsg, previewText: string
     setCallMode(mode);
   };
 
-  if (authModalOpen) {
-    return (
-      <AuthGateModal
-        visible={true}
-        onClose={() => {
-          setAuthModalOpen(false);
-          setPosts([]);
-          setThreads([]);
-          setFriends([]);
-            setAddedIds({});
-            fetchRemoteProfiles().then((list) => {
-              if (Array.isArray(list) && list.length > 0) {
-                setFriends(list as any);
-              }
-            }).catch(() => {});
-          if (isSupabaseReady() && myName.trim()) {
-            upsertRemoteProfile({
-              displayName: myName.trim(),
-              handle: myHandle.trim() || "",
-              bio: myBio.trim() || "",
-              avatarUrl: myAvatarUrl || null,
-            }).catch(() => {});
-          }
-        }}
-      />
-    );
-  }
-
   return (
     <SafeAreaView style={styles.screen}>
       <InstallAppBanner />
@@ -660,9 +517,9 @@ const appendMessage = async (threadId: string, msg: ChatMsg, previewText: string
           <View style={styles.leftHeaderGroup}>
             <TouchableOpacity style={styles.bellBtn} onPress={() => { playChime(); setSelectedFriendId(null); setActiveTab("chats"); }}>
               <Text style={styles.bellIcon}>🔔</Text>
-              <View style={styles.notifBadge}><Text style={styles.notifBadgeText}>0</Text></View>
+              <View style={styles.notifBadge}><Text style={styles.notifBadgeText}>3</Text></View>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.bellBtn} onPress={handleLogout}>
+            <TouchableOpacity style={styles.bellBtn} onPress={() => setAuthModalOpen(true)}>
               <Text style={styles.bellIcon}>🔐</Text>
             </TouchableOpacity>
           </View>
@@ -728,7 +585,7 @@ const appendMessage = async (threadId: string, msg: ChatMsg, previewText: string
               <View style={styles.addStoryPlusCircle}><Text style={styles.addStoryPlus}>+</Text></View>
               <Text style={styles.addStoryText}>إضافة{"\n"}قصة</Text>
             </TouchableOpacity>
-            {([] as typeof STORIES).map((st, index) => (
+            {STORIES.map((st, index) => (
               <TouchableOpacity key={st.id} style={styles.storyItem} onPress={() => setStoryViewerIndex(index)}>
                 <View style={[styles.storyRing, { borderColor: st.ringColor }]}>
                   <View style={styles.storyInner}><Text style={styles.storyInnerText}>{st.badge}</Text></View>
@@ -955,7 +812,7 @@ const appendMessage = async (threadId: string, msg: ChatMsg, previewText: string
 
       {storyViewerIndex !== null && (
         <StoryViewerModal
-          stories={[]}
+          stories={STORIES}
           startIndex={storyViewerIndex}
           onClose={() => setStoryViewerIndex(null)}
           onReplyInChat={handleReplyToStory}
@@ -971,7 +828,26 @@ const appendMessage = async (threadId: string, msg: ChatMsg, previewText: string
         />
       )}
 
-      
+      {authModalOpen && (
+        <AuthGateModal
+          initialName={myName}
+          initialHandle={myHandle}
+          onClose={() => setAuthModalOpen(false)}
+          onCompleteAuth={({ displayName, handle }) => {
+            const clean = sanitizeNameOnly(displayName);
+            setMyName(clean);
+            setMyHandle(handle);
+            setAuthModalOpen(false);
+            upsertRemoteProfile({
+              displayName: clean,
+              handle,
+              bio: myBio,
+              avatarUrl: myAvatarUrl,
+            });
+          }}
+          onContinueAsGuest={() => setAuthModalOpen(false)}
+        />
+      )}
 
       {!openThread && (
         <View style={styles.bottomNav}>
@@ -989,7 +865,7 @@ const appendMessage = async (threadId: string, msg: ChatMsg, previewText: string
           <TouchableOpacity style={styles.navItem} onPress={() => { setSelectedFriendId(null); setActiveTab("chats"); }}>
             <View>
               <Text style={[styles.navIcon, activeTab === "chats" && !selectedFriend && styles.navIconActive]}>💬</Text>
-              <View style={styles.chatBadge}><Text style={styles.chatBadgeText}>0</Text></View>
+              <View style={styles.chatBadge}><Text style={styles.chatBadgeText}>5</Text></View>
             </View>
             <Text style={[styles.navLabel, activeTab === "chats" && !selectedFriend && styles.navLabelActive]}>المحادثات</Text>
           </TouchableOpacity>
@@ -1003,7 +879,6 @@ const appendMessage = async (threadId: string, msg: ChatMsg, previewText: string
       {callPeer && (
         <CallOverlayView
           peer={callPeer}
-            localUser={myName}
           mode={callMode}
           ringEnabled={ringEnabled}
           onPlayTone={playTone}

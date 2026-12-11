@@ -222,7 +222,10 @@ export function ChatRoomView({
                 <Text style={styles.msgText}>{item.text}</Text>
               )}
 
-              <View style={styles.metaRow}>
+              <Text style={{ fontSize: 11, opacity: 0.75, marginBottom: 2, color: "#cbd5e1" }}>
+              {item.mine ? "أنت" : cleanName}
+            </Text>
+            <View style={styles.metaRow}>
                 <Text style={styles.timeText}>{item.time}</Text>
                 {item.mine && !isDeleted && (
                   <TouchableOpacity onPress={() => onToggleReceipt(item.id)}>
