@@ -31,7 +31,7 @@ import { CallOverlayView } from "./CallOverlayView";
 import { MyProfileView } from "./MyProfileView";
 import { StoryViewerModal } from "./StoryViewerModal";
 import { CommentsModal } from "./CommentsModal";
-import { AuthGateModal } from "./AuthGateModal";
+import { AuthGateScreen } from "./AuthGateScreen";
 import { InstallAppBanner } from "./InstallAppBanner";
 
 export default function App() {
@@ -829,7 +829,7 @@ export default function App() {
       )}
 
       {authModalOpen && (
-        <AuthGateModal
+        <AuthGateScreen
           initialName={myName}
           initialHandle={myHandle}
           onClose={() => setAuthModalOpen(false)}
